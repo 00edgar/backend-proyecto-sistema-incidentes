@@ -1,14 +1,15 @@
-import pool from '../config/db.js';
-import CategoriaCrearDTO from '../dtos/CategoriaCrearDTO.js';
-import CategoriaObtenerDTO from '../dtos/CategoriaObtenerDTO.js';
-import { leerDatos, obtenerId, responderError } from './ayudaControladores.js';
+import CategoriasModel from '../models/CategoriasModel.js';
+import { construirModelo, obtenerId, responderError } from './ayudaControladores.js';
 
-const campos = 'id, nombre, descripcion';
+const camposObligatorios = ['nombre'];
+const noEncontrado = { mensaje: 'No se encontro la categoria.' };
+
+const serializar = (fila) => new CategoriasModel(fila).obtenerDatos();
 
 export async function listar(req, res) {
   try {
-    const [filas] = await pool.execute(`SELECT ${campos} FROM categoria`);
-    return res.status(200).json(filas.map((fila) => new CategoriaObtenerDTO(fila).data));
+    const filas = await CategoriasModel.obtenerTodos();
+    return res.status(200).json(filas.map(serializar));
   } catch (error) {
     return responderError(res, error, 'listar', 'categorias');
   }
@@ -19,31 +20,26 @@ export async function obtenerPorId(req, res) {
   if (id === null) return;
 
   try {
-    const [filas] = await pool.execute(`SELECT ${campos} FROM categoria WHERE id = ?`, [id]);
-    if (filas.length === 0) {
-      return res.status(404).json({ mensaje: 'No se encontro la categoria.' });
+    const fila = await CategoriasModel.obtenerPorId(id);
+    if (!fila) {
+      return res.status(404).json(noEncontrado);
     }
 
-    return res.status(200).json(new CategoriaObtenerDTO(filas[0]).data);
+    return res.status(200).json(serializar(fila));
   } catch (error) {
     return responderError(res, error, 'obtener', 'la categoria');
   }
 }
 
 export async function crear(req, res) {
-  const datos = leerDatos(req, res, CategoriaCrearDTO, ['nombre']);
-  if (datos === null) return;
+  const modelo = construirModelo(req, res, CategoriasModel, camposObligatorios);
+  if (modelo === null) return;
 
   try {
-    const [resultado] = await pool.execute(
-      'INSERT INTO categoria (nombre, descripcion) VALUES (?, ?)',
-      [datos.nombre, datos.descripcion],
-    );
-    const [filas] = await pool.execute(`SELECT ${campos} FROM categoria WHERE id = ?`, [
-      resultado.insertId,
-    ]);
+    await modelo.guardar();
+    const fila = await CategoriasModel.obtenerPorId(modelo.id);
 
-    return res.status(201).json(new CategoriaObtenerDTO(filas[0]).data);
+    return res.status(201).json(serializar(fila));
   } catch (error) {
     return responderError(res, error, 'crear', 'la categoria');
   }
@@ -53,21 +49,19 @@ export async function actualizar(req, res) {
   const id = obtenerId(req, res);
   if (id === null) return;
 
-  const datos = leerDatos(req, res, CategoriaCrearDTO, ['nombre']);
-  if (datos === null) return;
+  const modelo = construirModelo(req, res, CategoriasModel, camposObligatorios);
+  if (modelo === null) return;
 
   try {
-    await pool.execute('UPDATE categoria SET nombre = ?, descripcion = ? WHERE id = ?', [
-      datos.nombre,
-      datos.descripcion,
-      id,
-    ]);
-    const [filas] = await pool.execute(`SELECT ${campos} FROM categoria WHERE id = ?`, [id]);
-    if (filas.length === 0) {
-      return res.status(404).json({ mensaje: 'No se encontro la categoria.' });
+    const existente = await CategoriasModel.obtenerPorId(id);
+    if (!existente) {
+      return res.status(404).json(noEncontrado);
     }
 
-    return res.status(200).json(new CategoriaObtenerDTO(filas[0]).data);
+    await modelo.actualizar(id);
+    const fila = await CategoriasModel.obtenerPorId(id);
+
+    return res.status(200).json(serializar(fila));
   } catch (error) {
     return responderError(res, error, 'actualizar', 'la categoria');
   }
@@ -78,9 +72,9 @@ export async function eliminar(req, res) {
   if (id === null) return;
 
   try {
-    const [resultado] = await pool.execute('DELETE FROM categoria WHERE id = ?', [id]);
-    if (resultado.affectedRows === 0) {
-      return res.status(404).json({ mensaje: 'No se encontro la categoria.' });
+    const resultado = await CategoriasModel.eliminar(id);
+    if (!resultado.success) {
+      return res.status(404).json(noEncontrado);
     }
 
     return res.status(200).json({ mensaje: 'Categoria eliminada correctamente.' });

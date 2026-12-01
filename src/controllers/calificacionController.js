@@ -1,14 +1,15 @@
-import pool from '../config/db.js';
-import CalificacionCrearDTO from '../dtos/CalificacionCrearDTO.js';
-import CalificacionObtenerDTO from '../dtos/CalificacionObtenerDTO.js';
-import { leerDatos, obtenerId, responderError } from './ayudaControladores.js';
+import CalificacionesModel from '../models/CalificacionesModel.js';
+import { construirModelo, obtenerId, responderError } from './ayudaControladores.js';
 
-const campos = 'id, respuesta_id, puntuacion, comentario, creado_en';
+const camposObligatorios = ['respuesta_id', 'puntuacion'];
+const noEncontrado = { mensaje: 'No se encontro la calificacion.' };
+
+const serializar = (fila) => new CalificacionesModel(fila).obtenerDatos();
 
 export async function listar(req, res) {
   try {
-    const [filas] = await pool.execute(`SELECT ${campos} FROM calificacion`);
-    return res.status(200).json(filas.map((fila) => new CalificacionObtenerDTO(fila).data));
+    const filas = await CalificacionesModel.obtenerTodos();
+    return res.status(200).json(filas.map(serializar));
   } catch (error) {
     return responderError(res, error, 'listar', 'calificaciones');
   }
@@ -19,31 +20,26 @@ export async function obtenerPorId(req, res) {
   if (id === null) return;
 
   try {
-    const [filas] = await pool.execute(`SELECT ${campos} FROM calificacion WHERE id = ?`, [id]);
-    if (filas.length === 0) {
-      return res.status(404).json({ mensaje: 'No se encontro la calificacion.' });
+    const fila = await CalificacionesModel.obtenerPorId(id);
+    if (!fila) {
+      return res.status(404).json(noEncontrado);
     }
 
-    return res.status(200).json(new CalificacionObtenerDTO(filas[0]).data);
+    return res.status(200).json(serializar(fila));
   } catch (error) {
     return responderError(res, error, 'obtener', 'la calificacion');
   }
 }
 
 export async function crear(req, res) {
-  const datos = leerDatos(req, res, CalificacionCrearDTO, ['respuesta_id', 'puntuacion']);
-  if (datos === null) return;
+  const modelo = construirModelo(req, res, CalificacionesModel, camposObligatorios);
+  if (modelo === null) return;
 
   try {
-    const [resultado] = await pool.execute(
-      'INSERT INTO calificacion (respuesta_id, puntuacion, comentario) VALUES (?, ?, ?)',
-      [datos.respuesta_id, datos.puntuacion, datos.comentario],
-    );
-    const [filas] = await pool.execute(`SELECT ${campos} FROM calificacion WHERE id = ?`, [
-      resultado.insertId,
-    ]);
+    await modelo.guardar();
+    const fila = await CalificacionesModel.obtenerPorId(modelo.id);
 
-    return res.status(201).json(new CalificacionObtenerDTO(filas[0]).data);
+    return res.status(201).json(serializar(fila));
   } catch (error) {
     return responderError(res, error, 'crear', 'la calificacion');
   }
@@ -53,20 +49,19 @@ export async function actualizar(req, res) {
   const id = obtenerId(req, res);
   if (id === null) return;
 
-  const datos = leerDatos(req, res, CalificacionCrearDTO, ['respuesta_id', 'puntuacion']);
-  if (datos === null) return;
+  const modelo = construirModelo(req, res, CalificacionesModel, camposObligatorios);
+  if (modelo === null) return;
 
   try {
-    await pool.execute(
-      'UPDATE calificacion SET respuesta_id = ?, puntuacion = ?, comentario = ? WHERE id = ?',
-      [datos.respuesta_id, datos.puntuacion, datos.comentario, id],
-    );
-    const [filas] = await pool.execute(`SELECT ${campos} FROM calificacion WHERE id = ?`, [id]);
-    if (filas.length === 0) {
-      return res.status(404).json({ mensaje: 'No se encontro la calificacion.' });
+    const existente = await CalificacionesModel.obtenerPorId(id);
+    if (!existente) {
+      return res.status(404).json(noEncontrado);
     }
 
-    return res.status(200).json(new CalificacionObtenerDTO(filas[0]).data);
+    await modelo.actualizar(id);
+    const fila = await CalificacionesModel.obtenerPorId(id);
+
+    return res.status(200).json(serializar(fila));
   } catch (error) {
     return responderError(res, error, 'actualizar', 'la calificacion');
   }
@@ -77,9 +72,9 @@ export async function eliminar(req, res) {
   if (id === null) return;
 
   try {
-    const [resultado] = await pool.execute('DELETE FROM calificacion WHERE id = ?', [id]);
-    if (resultado.affectedRows === 0) {
-      return res.status(404).json({ mensaje: 'No se encontro la calificacion.' });
+    const resultado = await CalificacionesModel.eliminar(id);
+    if (!resultado.success) {
+      return res.status(404).json(noEncontrado);
     }
 
     return res.status(200).json({ mensaje: 'Calificacion eliminada correctamente.' });
