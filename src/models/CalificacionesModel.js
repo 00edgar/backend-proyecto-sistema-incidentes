@@ -33,6 +33,16 @@ export default class CalificacionesModel {
         return rows[0] || null;
     }
 
+    static async crearParaConsulta(consultaId, data) {
+        const [result] = await pool.execute(
+            `INSERT INTO calificacion (respuesta_id, puntuacion, comentario)
+             SELECT r.id, ?, ? FROM respuesta_ia r
+             WHERE r.id = ? AND r.consulta_id = ?`,
+            [data.puntuacion, data.comentario ?? null, data.respuesta_id, consultaId]
+        );
+        return result.affectedRows ? result.insertId : null;
+    }
+
     async actualizar(id = this.id) {
         const [result] = await pool.execute(
             'UPDATE calificacion SET respuesta_id = ?, puntuacion = ?, comentario = ? WHERE id = ?',

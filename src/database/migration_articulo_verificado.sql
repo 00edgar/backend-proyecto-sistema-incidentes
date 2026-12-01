@@ -1,0 +1,2 @@
+ALTER TABLE articulo_conocimiento
+ADD COLUMN verificado BOOLEAN NOT NULL DEFAULT FALSE;
