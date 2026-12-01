@@ -52,3 +52,8 @@ test('artículos validan estado, verificación y campos requeridos', () => {
   assert.ok(validarArticulo({ titulo: 12 }).length > 0);
   assert.ok(validarFiltrosArticulo({ verificado: 'maybe' }).length > 0);
 });
+
+test('las fechas de filtro no pueden pasar de 9998-12-31', () => {
+  assert.deepEqual(validarFiltrosIncidente({ hasta: '9998-12-31' }), []);
+  assert.ok(validarFiltrosIncidente({ hasta: '9999-12-31' }).length > 0);
+});

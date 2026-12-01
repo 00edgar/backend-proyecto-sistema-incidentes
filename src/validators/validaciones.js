@@ -28,10 +28,14 @@ const idValido = (valor) => {
   );
 };
 
-/** Fecha real con formato YYYY-MM-DD (rechaza, por ejemplo, 2026-02-30). */
+/**
+ * Fecha real con formato YYYY-MM-DD entre 1000-01-01 y 9998-12-31 (rechaza, por ejemplo, 2026-02-30).
+ * El tope es 9998 porque el filtro `hasta` suma un día y DATETIME termina en 9999-12-31.
+ */
 const fechaValida = (valor) => {
   const texto = String(valor ?? '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(texto) || Number(texto.slice(0, 4)) < 1000) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(texto) || Number(texto.slice(0, 4)) < 1000 || Number(texto.slice(0, 4)) > 9998)
+    return false;
   const fecha = new Date(`${texto}T00:00:00Z`);
   return !Number.isNaN(fecha.getTime()) && fecha.toISOString().slice(0, 10) === texto;
 };
@@ -81,7 +85,7 @@ export function validarFiltrosIncidente(consulta = {}) {
   }
   for (const campo of ['desde', 'hasta']) {
     if (consulta[campo] !== undefined && !fechaValida(consulta[campo])) {
-      errores.push(`${campo} debe ser una fecha válida con formato YYYY-MM-DD.`);
+      errores.push(`${campo} debe ser una fecha válida (YYYY-MM-DD) entre 1000-01-01 y 9998-12-31.`);
     }
   }
   if (fechaValida(consulta.desde) && fechaValida(consulta.hasta) && consulta.desde > consulta.hasta) {

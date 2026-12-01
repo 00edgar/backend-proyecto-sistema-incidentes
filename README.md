@@ -14,7 +14,7 @@ API REST con Node.js, Express y MySQL. Usa las tablas de `src/database/schema.sq
 - `src/config/db.js`: pool de conexiones y verificación de conexión.
 - `src/servidor.js`: arranque (valida configuración, comprueba MySQL y abre el puerto) y apagado ordenado.
 - `src/docs/openapi.js`: contrato publicado por Swagger UI.
-- `src/utils`: utilidades compartidas (`HttpError`, `limpiarTexto`).
+- `src/utils`: utilidades compartidas (`HttpError`, `limpiarTexto`, `describirError`).
 - `tests`: pruebas de validadores, configuración, arranque, límite de peticiones y rutas HTTP (con la base de datos simulada).
 
 ## Dependencias
@@ -111,7 +111,7 @@ Las lecturas (`GET`) son públicas. Las operaciones de escritura (`POST`, `PUT`,
 | `PATCH` | `/api/v1/articulos/:id/estado`                    | Sí    | Cambiar `estado` y/o `verificado`                   |
 | `POST`  | `/api/v1/consultas-ia/:consultaId/calificaciones` | Sí    | Calificar una respuesta de esa consulta             |
 
-Filtros de `GET /api/v1/incidentes`: `estado`, `prioridad`, `categoria_id`, `usuario_id`, `desde` y `hasta` (`YYYY-MM-DD`, días en UTC), `page` (por defecto 1) y `limit` (por defecto 20, máximo 100). La respuesta incluye la paginación:
+Filtros de `GET /api/v1/incidentes`: `estado`, `prioridad`, `categoria_id`, `usuario_id`, `desde` y `hasta` (`YYYY-MM-DD`, días en UTC, hasta 9998-12-31), `page` (por defecto 1) y `limit` (por defecto 20, máximo 100). La respuesta incluye la paginación:
 
 ```json
 {
