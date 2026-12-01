@@ -47,6 +47,7 @@ CREATE TABLE articulo_conocimiento (
     solucion TEXT NOT NULL,
     fecha_creacion DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     estado ENUM('ACTIVO', 'INACTIVO') NOT NULL DEFAULT 'ACTIVO',
+    verificado BOOLEAN NOT NULL DEFAULT FALSE,
     INDEX idx_articulo_estado (estado)
 ) ENGINE=InnoDB;
 

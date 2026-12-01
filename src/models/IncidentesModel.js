@@ -29,6 +29,42 @@ export default class IncidentesModel {
         return rows;
     }
 
+    static async listar(filtros = {}) {
+        const conditions = [];
+        const values = [];
+        const fields = {
+            estado: 'estado',
+            prioridad: 'prioridad',
+            categoria_id: 'categoria_id',
+            usuario_id: 'usuario_id',
+        };
+        for (const [key, column] of Object.entries(fields)) {
+            if (filtros[key] !== undefined) {
+                conditions.push(`${column} = ?`);
+                values.push(filtros[key]);
+            }
+        }
+        if (filtros.desde) {
+            conditions.push('fecha_creacion >= ?');
+            values.push(`${filtros.desde} 00:00:00`);
+        }
+        if (filtros.hasta) {
+            conditions.push('fecha_creacion < DATE_ADD(?, INTERVAL 1 DAY)');
+            values.push(`${filtros.hasta} 00:00:00`);
+        }
+
+        const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+        const page = Number(filtros.page || 1);
+        const limit = Number(filtros.limit || 20);
+        const offset = (page - 1) * limit;
+        const [rows] = await pool.execute(
+            `SELECT id, titulo, descripcion, categoria_id, prioridad, estado, fecha_creacion, fecha_resolucion, usuario_id
+             FROM incidente ${where} ORDER BY fecha_creacion DESC, id DESC LIMIT ? OFFSET ?`,
+            [...values, limit, offset]
+        );
+        return { data: rows, pagination: { page, limit } };
+    }
+
     static async obtenerPorId(id) {
         const [rows] = await pool.execute(
             'SELECT id, titulo, descripcion, categoria_id, prioridad, estado, fecha_creacion, fecha_resolucion, usuario_id FROM incidente WHERE id = ?',
@@ -46,6 +82,24 @@ export default class IncidentesModel {
             success: result.affectedRows > 0,
             mensaje: result.affectedRows ? 'Incidente actualizado exitosamente' : 'Incidente no encontrado',
         };
+    }
+
+    static async actualizarEstado(id, estado) {
+        const [result] = await pool.execute(
+            `UPDATE incidente
+             SET estado = ?,
+                 fecha_resolucion = CASE
+                   WHEN ? IN ('RESUELTO', 'CERRADO') THEN COALESCE(fecha_resolucion, CURRENT_TIMESTAMP)
+                   ELSE NULL
+                 END
+             WHERE id = ?`,
+            [estado, estado, id]
+        );
+        if (result.affectedRows === 0) {
+            const [rows] = await pool.execute('SELECT id FROM incidente WHERE id = ?', [id]);
+            if (rows.length === 0) return null;
+        }
+        return this.obtenerPorId(id);
     }
 
     static async eliminar(id) {
