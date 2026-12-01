@@ -10,10 +10,12 @@ API REST con Node.js, Express y MySQL. Usa las tablas de `src/database/schema.sq
 - `src/models`: acceso a MySQL con consultas parametrizadas; devuelven filas.
 - `src/validators`: validaciones de cuerpos, filtros, estados e IDs.
 - `src/middlewares`: autenticación por API key, límite de peticiones y manejo centralizado de errores.
+- `src/config/entorno.js`: validación de variables de entorno (se ejecuta al arrancar).
 - `src/config/db.js`: pool de conexiones y verificación de conexión.
+- `src/servidor.js`: arranque (valida configuración, comprueba MySQL y abre el puerto) y apagado ordenado.
 - `src/docs/openapi.js`: contrato publicado por Swagger UI.
 - `src/utils`: utilidades compartidas (`HttpError`, `limpiarTexto`).
-- `tests`: pruebas de validadores y de rutas HTTP (con la base de datos simulada).
+- `tests`: pruebas de validadores, configuración, arranque, límite de peticiones y rutas HTTP (con la base de datos simulada).
 
 ## Dependencias
 
@@ -55,7 +57,7 @@ API REST con Node.js, Express y MySQL. Usa las tablas de `src/database/schema.sq
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"   # genera una API_KEY
    ```
 
-5. Arranca la API con `npm run dev` (recarga automática) o `npm start`. Al iniciar se valida la configuración y la conexión a MySQL; si algo falla, el proceso termina con un mensaje claro.
+5. Arranca la API con `npm run dev` (recarga automática) o `npm start`. Al iniciar se valida la configuración, la conexión a MySQL y que el puerto esté libre; si algo falla, el proceso termina con código 1 y un mensaje claro.
 
 6. Comprueba `GET http://localhost:3000/api/v1/health` (responde `200` si la base de datos contesta, `503` si no) y abre la documentación en `http://localhost:3000/api-docs`.
 
@@ -63,17 +65,18 @@ Si la base ya existía antes de agregar el atributo de verificación de artícul
 
 ### Variables de entorno
 
-| Variable              | Obligatoria | Descripción                                                             |
-| --------------------- | ----------- | ----------------------------------------------------------------------- |
-| `PORT`                | No          | Puerto HTTP (por defecto `3000`).                                       |
-| `DB_HOST`             | Sí          | Host de MySQL.                                                          |
-| `DB_PORT`             | No          | Puerto de MySQL (por defecto `3306`).                                   |
-| `DB_USER`             | Sí          | Usuario de MySQL.                                                       |
-| `DB_PASSWORD`         | No          | Contraseña de MySQL.                                                    |
-| `DB_NAME`             | Sí          | Base de datos (`sistema_incidentes`).                                   |
-| `DB_CONNECTION_LIMIT` | No          | Conexiones máximas del pool (por defecto `10`).                         |
-| `API_KEY`             | Sí          | Clave para las rutas de escritura; mínimo 16 caracteres.                |
-| `TRUST_PROXY`         | No          | Número de proxies de confianza si la API está detrás de un balanceador. |
+| Variable              | Obligatoria | Descripción                                                                                                        |
+| --------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------ |
+| `PORT`                | No          | Puerto HTTP (por defecto `3000`).                                                                                  |
+| `DB_HOST`             | Sí          | Host de MySQL.                                                                                                     |
+| `DB_PORT`             | No          | Puerto de MySQL (por defecto `3306`).                                                                              |
+| `DB_USER`             | Sí          | Usuario de MySQL.                                                                                                  |
+| `DB_PASSWORD`         | No          | Contraseña de MySQL.                                                                                               |
+| `DB_NAME`             | Sí          | Base de datos (`sistema_incidentes`).                                                                              |
+| `DB_CONNECTION_LIMIT` | No          | Conexiones máximas del pool (por defecto `10`).                                                                    |
+| `API_KEY`             | Sí          | Clave para las rutas de escritura; mínimo 16 caracteres.                                                           |
+| `TRUST_PROXY`         | No          | Detrás de un balanceador: número de proxies de confianza (p. ej. `1`) o lista de IP/subredes. `true` no se acepta. |
+| `RATE_LIMIT_MAX`      | No          | Peticiones permitidas por IP cada 15 minutos en `/api` (por defecto `100`). El health check no cuenta.             |
 
 ## Autenticación
 
@@ -135,7 +138,7 @@ x-api-key: <API_KEY>
 }
 ```
 
-La prioridad predeterminada es `MEDIA` y el estado inicial predeterminado es `ABIERTO`. Los textos se guardan sin espacios al inicio ni al final.
+La prioridad predeterminada es `MEDIA` y el estado inicial predeterminado es `ABIERTO`; si se crea como `RESUELTO` o `CERRADO` se asigna `fecha_resolucion`. Los textos se guardan sin espacios al inicio ni al final. `titulo` admite hasta 180 caracteres y los campos largos (`descripcion`, `problema`, `sintomas`, `causa`, `solucion`, `pregunta`) hasta 65 535 bytes.
 
 Actualizar estado (`200 OK`):
 
@@ -155,6 +158,8 @@ Al pasar a `RESUELTO` o `CERRADO` se asigna `fecha_resolucion`; al reabrir el in
 
 `respuesta_id` debe corresponder a una respuesta de la consulta indicada en la URL.
 
+`PATCH /api/v1/articulos/:id/estado` solo acepta `estado` y `verificado`; cualquier otra propiedad responde `400`. En las respuestas, `verificado` siempre es `true` o `false`.
+
 ## Códigos HTTP y errores
 
 - `200`: consulta o actualización completada.
@@ -162,11 +167,10 @@ Al pasar a `RESUELTO` o `CERRADO` se asigna `fecha_resolucion`; al reabrir el in
 - `400`: datos inválidos, JSON mal formado, estado fuera del ENUM o relación inexistente.
 - `401`: falta `x-api-key` o no es válida.
 - `404`: incidente, artículo, ruta o respuesta/consulta no encontrada.
-- `409`: registro duplicado.
 - `413`: cuerpo mayor a 1 MB.
 - `429`: se superó el límite de peticiones.
 - `500`: error inesperado; el detalle interno solo se registra en el servidor.
-- `503`: la base de datos no responde (`/health`).
+- `503`: la base de datos no responde (`/health`) o `API_KEY` no está configurada.
 
 Los errores tienen la forma `{ "error": "mensaje" }`. Los de validación agregan `detalles`, con un elemento por cada problema:
 

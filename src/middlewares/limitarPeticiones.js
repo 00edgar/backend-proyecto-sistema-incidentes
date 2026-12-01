@@ -1,11 +1,12 @@
 import { rateLimit } from 'express-rate-limit';
+import { leerLimitePeticiones } from '../config/entorno.js';
 
-const limiter = rateLimit({
+const limitador = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 100,
+  limit: leerLimitePeticiones(),
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Demasiadas peticiones. Intenta nuevamente más tarde.' },
 });
 
-export default limiter;
+export default limitador;

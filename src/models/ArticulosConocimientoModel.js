@@ -1,6 +1,9 @@
 import { pool } from '../config/db.js';
 import { limpiarTexto } from '../utils/texto.js';
 
+// MySQL guarda BOOLEAN como TINYINT(1); la API lo devuelve como true/false.
+const aObjeto = (fila) => ({ ...fila, verificado: Boolean(fila.verificado) });
+
 const COLUMNAS = 'id, titulo, problema, sintomas, causa, solucion, fecha_creacion, estado, verificado';
 
 export default class ArticulosConocimientoModel {
@@ -51,12 +54,12 @@ export default class ArticulosConocimientoModel {
       `SELECT ${COLUMNAS} FROM articulo_conocimiento ${where} ORDER BY titulo`,
       valores,
     );
-    return filas;
+    return filas.map(aObjeto);
   }
 
   static async obtenerPorId(id) {
     const [filas] = await pool.execute(`SELECT ${COLUMNAS} FROM articulo_conocimiento WHERE id = ?`, [id]);
-    return filas[0] || null;
+    return filas[0] ? aObjeto(filas[0]) : null;
   }
 
   static async existe(id) {

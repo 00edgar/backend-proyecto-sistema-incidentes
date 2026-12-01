@@ -119,7 +119,7 @@ INSERT INTO respuesta_ia (consulta_id, respuesta, fecha_respuesta) VALUES
 (1, 'Solución sugerida: Limpiar caché DNS y restablecer la red en Windows. Pasos recomendados: 1. Abrir CMD como administrador. 2. Ejecutar ipconfig /flushdns. 3. Ejecutar netsh int ip reset. 4. Reiniciar el adaptador.', '2026-10-19 08:20:04'),
 (2, 'Solución sugerida: Revisar conectividad base, actualizar perfil VPN y validar autenticación MFA. Pasos recomendados: 1. Verificar conexión local. 2. Actualizar perfil VPN. 3. Reiniciar servicio de red. 4. Reintentar con MFA.', '2026-10-19 10:15:05'),
 (3, 'Solución sugerida: Limpiar temporales y actualizar el módulo de exportación del ERP. Pasos recomendados: 1. Cerrar procesos colgados. 2. Limpiar %temp%. 3. Actualizar módulo v2.4.1. 4. Reintentar exportación.', '2026-10-20 09:05:04'),
-(5, 'Solución sugerida: Verificar conexión física del cable y ajustar frecuencia del monitor. Pasos recomendados: 1. Revisar y ajustar cable. 2. Probar otro puerto o cable. 3. Configurar a 60Hz.', '2026-10-21 08:55:03');
+(4, 'Solución sugerida: Verificar conexión física del cable y ajustar frecuencia del monitor. Pasos recomendados: 1. Revisar y ajustar cable. 2. Probar otro puerto o cable. 3. Configurar a 60Hz.', '2026-10-21 08:55:03');
 
 -- 7. Fuentes utilizadas y similitud (4 registros)
 INSERT INTO fuente_respuesta (respuesta_id, articulo_id, similitud) VALUES

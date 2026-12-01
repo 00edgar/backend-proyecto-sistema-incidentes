@@ -1,8 +1,9 @@
 import HttpError from '../utils/HttpError.js';
 
+// Errores de MySQL que provienen de datos del cliente y no de una falla del servidor.
 const ERRORES_MYSQL = {
-  ER_DUP_ENTRY: { status: 409, mensaje: 'El registro ya existe.' },
   ER_NO_REFERENCED_ROW_2: { status: 400, mensaje: 'La categoría, usuario o registro relacionado no existe.' },
+  ER_DATA_TOO_LONG: { status: 400, mensaje: 'Uno de los textos excede la longitud permitida.' },
 };
 
 export function manejarErrores(error, req, res, next) {

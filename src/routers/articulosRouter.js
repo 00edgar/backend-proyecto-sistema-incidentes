@@ -4,7 +4,7 @@ import { requerirApiKey } from '../middlewares/autenticar.js';
 import {
   validarIdRuta,
   validarNuevoArticulo,
-  validarActualizacionArticulo,
+  validarEstadoArticulo,
   validarListaArticulos,
 } from '../validators/validaciones.js';
 
@@ -14,6 +14,6 @@ router.get('/', validarListaArticulos, controller.listar);
 router.post('/', requerirApiKey, validarNuevoArticulo, controller.crear);
 router.get('/:id', validarIdRuta, controller.obtener);
 router.put('/:id', requerirApiKey, validarIdRuta, validarNuevoArticulo, controller.actualizar);
-router.patch('/:id/estado', requerirApiKey, validarIdRuta, validarActualizacionArticulo, controller.actualizarEstado);
+router.patch('/:id/estado', requerirApiKey, validarIdRuta, validarEstadoArticulo, controller.actualizarEstado);
 
 export default router;

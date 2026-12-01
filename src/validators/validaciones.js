@@ -6,8 +6,15 @@ export const ESTADOS_ARTICULO = ['ACTIVO', 'INACTIVO'];
 
 const BIGINT_MAXIMO = '9223372036854775807';
 const LIMITE_MAXIMO = 100;
+// Columnas TEXT de MySQL: 65 535 bytes como máximo.
+export const BYTES_MAXIMOS_TEXT = 65535;
+const CAMPOS_ARTICULO = ['titulo', 'problema', 'sintomas', 'causa', 'solucion'];
+const CAMPOS_ESTADO_ARTICULO = ['estado', 'verificado'];
 
 const textoValido = (valor) => typeof valor === 'string' && valor.trim().length > 0;
+const cabeEnText = (valor) =>
+  typeof valor !== 'string' || Buffer.byteLength(valor.trim(), 'utf8') <= BYTES_MAXIMOS_TEXT;
+const mensajeText = (campo) => `${campo} excede el máximo de ${BYTES_MAXIMOS_TEXT} bytes.`;
 
 /** Acepta enteros positivos (número o texto) dentro del rango de BIGINT de MySQL. */
 const idValido = (valor) => {
@@ -43,6 +50,7 @@ export function validarCrearIncidente(cuerpo = {}) {
     errores.push('titulo es obligatorio y debe tener máximo 180 caracteres.');
   }
   if (!textoValido(cuerpo.descripcion)) errores.push('descripcion es obligatoria.');
+  else if (!cabeEnText(cuerpo.descripcion)) errores.push(mensajeText('descripcion'));
   if (!idValido(cuerpo.categoria_id)) errores.push('categoria_id debe ser un entero positivo.');
   if (!idValido(cuerpo.usuario_id)) errores.push('usuario_id debe ser un entero positivo.');
   if (cuerpo.prioridad !== undefined && !PRIORIDADES.includes(cuerpo.prioridad)) {
@@ -54,7 +62,7 @@ export function validarCrearIncidente(cuerpo = {}) {
   return errores;
 }
 
-export function validarCambioEstado(cuerpo = {}) {
+export function validarCambioEstadoIncidente(cuerpo = {}) {
   return ESTADOS_INCIDENTE.includes(cuerpo.estado) ? [] : [mensajeEnum('estado', ESTADOS_INCIDENTE)];
 }
 
@@ -102,31 +110,47 @@ export function validarFiltrosArticulo(consulta = {}) {
   return errores;
 }
 
-/** Con `parcial = true` valida el PATCH de estado/verificación; si no, el artículo completo. */
-export function validarArticulo(cuerpo = {}, parcial = false) {
+export function validarArticulo(cuerpo = {}) {
   const errores = [];
-  for (const campo of ['titulo', 'problema', 'sintomas', 'causa', 'solucion']) {
-    if ((!parcial || cuerpo[campo] !== undefined) && !textoValido(cuerpo[campo])) {
-      errores.push(`${campo} es obligatorio.`);
-    }
+  for (const campo of CAMPOS_ARTICULO) {
+    if (!textoValido(cuerpo[campo])) errores.push(`${campo} es obligatorio.`);
+    else if (campo !== 'titulo' && !cabeEnText(cuerpo[campo])) errores.push(mensajeText(campo));
   }
   if (typeof cuerpo.titulo === 'string' && cuerpo.titulo.trim().length > 200) {
     errores.push('titulo debe tener máximo 200 caracteres.');
   }
+  errores.push(...validarCamposEstadoArticulo(cuerpo));
+  return errores;
+}
+
+/** PATCH /articulos/:id/estado: solo admite `estado` y `verificado`. */
+export function validarCambioEstadoArticulo(cuerpo = {}) {
+  const errores = [];
+  const ajenos = Object.keys(cuerpo).filter((campo) => !CAMPOS_ESTADO_ARTICULO.includes(campo));
+  if (ajenos.length) {
+    errores.push(`Solo se permiten estado y verificado; sobran: ${ajenos.join(', ')}.`);
+  }
+  if (cuerpo.estado === undefined && cuerpo.verificado === undefined) {
+    errores.push('Debe indicar estado o verificado.');
+  }
+  errores.push(...validarCamposEstadoArticulo(cuerpo));
+  return errores;
+}
+
+function validarCamposEstadoArticulo(cuerpo) {
+  const errores = [];
   if (cuerpo.estado !== undefined && !ESTADOS_ARTICULO.includes(cuerpo.estado)) {
     errores.push(mensajeEnum('estado', ESTADOS_ARTICULO));
   }
   if (cuerpo.verificado !== undefined && typeof cuerpo.verificado !== 'boolean') {
     errores.push('verificado debe ser booleano.');
   }
-  if (parcial && cuerpo.estado === undefined && cuerpo.verificado === undefined) {
-    errores.push('Debe indicar estado o verificado.');
-  }
   return errores;
 }
 
 export function validarConsultaIa(cuerpo = {}) {
-  return textoValido(cuerpo.pregunta) ? [] : ['pregunta es obligatoria.'];
+  if (!textoValido(cuerpo.pregunta)) return ['pregunta es obligatoria.'];
+  return cabeEnText(cuerpo.pregunta) ? [] : [mensajeText('pregunta')];
 }
 
 export function validarCalificacion(cuerpo = {}) {
@@ -185,8 +209,8 @@ export const validarIdConsulta = validarParametro('consultaId');
 export const validarListaIncidentes = validarEntrada(validarFiltrosIncidente, 'query');
 export const validarListaArticulos = validarEntrada(validarFiltrosArticulo, 'query');
 export const validarNuevoIncidente = validarEntrada(validarCrearIncidente, 'body');
-export const validarEstadoIncidente = validarEntrada(validarCambioEstado, 'body');
+export const validarEstadoIncidente = validarEntrada(validarCambioEstadoIncidente, 'body');
 export const validarNuevoArticulo = validarEntrada(validarArticulo, 'body');
-export const validarActualizacionArticulo = validarEntrada((entrada) => validarArticulo(entrada, true), 'body');
+export const validarEstadoArticulo = validarEntrada(validarCambioEstadoArticulo, 'body');
 export const validarNuevaConsultaIa = validarEntrada(validarConsultaIa, 'body');
 export const validarNuevaCalificacion = validarEntrada(validarCalificacion, 'body');

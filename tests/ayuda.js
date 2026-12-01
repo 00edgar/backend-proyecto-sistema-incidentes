@@ -3,6 +3,8 @@ process.env.DB_HOST ??= 'localhost';
 process.env.DB_USER ??= 'pruebas';
 process.env.DB_NAME ??= 'sistema_incidentes';
 process.env.API_KEY = 'clave-de-pruebas-0123456789';
+// Cuota amplia para que el limitador no interfiera; tests/limite.test.js usa su propio valor.
+process.env.RATE_LIMIT_MAX ??= '10000';
 
 export const API_KEY = process.env.API_KEY;
 

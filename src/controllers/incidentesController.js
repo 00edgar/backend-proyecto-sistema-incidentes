@@ -15,8 +15,8 @@ export async function crear(req, res) {
   res.status(201).json({ data: incidente });
 }
 
-export async function cambiarEstado(req, res) {
-  res.json({ data: await incidentesService.actualizarEstado(req.params.id, req.body.estado) });
+export async function actualizarEstado(req, res) {
+  res.json({ data: await incidentesService.actualizarEstadoIncidente(req.params.id, req.body.estado) });
 }
 
 export async function historialConsultas(req, res) {

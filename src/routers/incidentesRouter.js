@@ -15,7 +15,7 @@ const router = Router();
 router.get('/', validarListaIncidentes, controller.listar);
 router.post('/', requerirApiKey, validarNuevoIncidente, controller.crear);
 router.get('/:id', validarIdRuta, controller.obtener);
-router.patch('/:id/estado', requerirApiKey, validarIdRuta, validarEstadoIncidente, controller.cambiarEstado);
+router.patch('/:id/estado', requerirApiKey, validarIdRuta, validarEstadoIncidente, controller.actualizarEstado);
 router.get('/:incidenteId/consultas-ia', validarIdIncidente, controller.historialConsultas);
 router.post(
   '/:incidenteId/consultas-ia',

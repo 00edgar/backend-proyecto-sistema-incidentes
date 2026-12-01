@@ -6,23 +6,16 @@ import consultasIaRouter from './routers/consultasIaRouter.js';
 import { manejarErrores } from './middlewares/manejarErrores.js';
 import limitarPeticiones from './middlewares/limitarPeticiones.js';
 import { verificarConexion } from './config/db.js';
+import { leerTrustProxy } from './config/entorno.js';
 import openapi from './docs/openapi.js';
-
-function interpretarTrustProxy(valor) {
-  if (valor === undefined || valor === '' || valor === 'false') return false;
-  if (valor === 'true') return true;
-  if (/^\d+$/.test(valor)) return Number(valor);
-  return valor;
-}
 
 const app = express();
 
 app.disable('x-powered-by');
-app.set('trust proxy', interpretarTrustProxy(process.env.TRUST_PROXY));
+app.set('trust proxy', leerTrustProxy());
 app.use(express.json({ limit: '1mb' }));
-app.use('/api', limitarPeticiones);
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapi));
 
+// El health check va antes del limitador para que las sondas de monitoreo no consuman la cuota.
 app.get('/api/v1/health', async (req, res) => {
   try {
     await verificarConexion();
@@ -31,6 +24,9 @@ app.get('/api/v1/health', async (req, res) => {
     res.status(503).json({ estado: 'degradado', baseDatos: 'sin conexión' });
   }
 });
+
+app.use('/api', limitarPeticiones);
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapi));
 app.use('/api/v1/incidentes', incidentesRouter);
 app.use('/api/v1/articulos', articulosRouter);
 app.use('/api/v1/consultas-ia', consultasIaRouter);

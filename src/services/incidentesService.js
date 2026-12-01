@@ -21,7 +21,7 @@ export async function crearIncidente(datos) {
   return obtenerIncidente(id);
 }
 
-export async function actualizarEstado(id, estado) {
+export async function actualizarEstadoIncidente(id, estado) {
   const actualizado = await IncidentesModel.actualizarEstado(id, estado);
   if (!actualizado) throw new HttpError(404, 'Incidente no encontrado.');
   return actualizado;

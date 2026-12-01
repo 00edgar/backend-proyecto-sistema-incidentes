@@ -48,10 +48,12 @@ export default class IncidentesModel {
     this.usuario_id = datos.usuario_id;
   }
 
+  /** Inserta el incidente; si nace RESUELTO o CERRADO se asigna fecha_resolucion. */
   async guardar() {
     const [resultado] = await pool.execute(
-      'INSERT INTO incidente (titulo, descripcion, categoria_id, prioridad, estado, usuario_id) VALUES (?, ?, ?, ?, ?, ?)',
-      [this.titulo, this.descripcion, this.categoria_id, this.prioridad, this.estado, this.usuario_id],
+      `INSERT INTO incidente (titulo, descripcion, categoria_id, prioridad, estado, fecha_resolucion, usuario_id)
+       VALUES (?, ?, ?, ?, ?, IF(? IN ('RESUELTO', 'CERRADO'), CURRENT_TIMESTAMP, NULL), ?)`,
+      [this.titulo, this.descripcion, this.categoria_id, this.prioridad, this.estado, this.estado, this.usuario_id],
     );
     this.id = resultado.insertId;
     return this.id;

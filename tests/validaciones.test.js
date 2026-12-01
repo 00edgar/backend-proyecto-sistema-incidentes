@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   validarCalificacion,
-  validarCambioEstado,
+  validarCambioEstadoIncidente,
   validarCrearIncidente,
   validarArticulo,
   validarFiltrosArticulo,
@@ -24,8 +24,8 @@ test('incidente requiere campos y enums válidos', () => {
 });
 
 test('solo acepta estados definidos y filtros de fecha ordenados', () => {
-  assert.deepEqual(validarCambioEstado({ estado: 'RESUELTO' }), []);
-  assert.ok(validarCambioEstado({ estado: 'PENDIENTE' }).length > 0);
+  assert.deepEqual(validarCambioEstadoIncidente({ estado: 'RESUELTO' }), []);
+  assert.ok(validarCambioEstadoIncidente({ estado: 'PENDIENTE' }).length > 0);
   assert.ok(validarFiltrosIncidente({ desde: '2026-11-02', hasta: '2026-11-01' }).length > 0);
   assert.ok(validarFiltrosIncidente({ desde: '2026-02-30' }).length > 0);
 });
