@@ -9,7 +9,12 @@ export function obtenerId(req, res) {
   return id;
 }
 
-export function leerDatos(req, res, DTO, camposObligatorios) {
+/**
+ * Valida el cuerpo de la solicitud y construye una instancia del model.
+ * El constructor del model solo toma los campos que conoce, asi que
+ * cualquier campo extra enviado por el cliente se ignora.
+ */
+export function construirModelo(req, res, Model, camposObligatorios) {
   const cuerpo = req.body;
 
   if (cuerpo === null || typeof cuerpo !== 'object' || Array.isArray(cuerpo)) {
@@ -17,9 +22,9 @@ export function leerDatos(req, res, DTO, camposObligatorios) {
     return null;
   }
 
-  const datos = new DTO(cuerpo).data;
+  const modelo = new Model(cuerpo);
   const faltantes = camposObligatorios.filter(
-    (campo) => datos[campo] === undefined || datos[campo] === null || datos[campo] === '',
+    (campo) => modelo[campo] === undefined || modelo[campo] === null || modelo[campo] === '',
   );
 
   if (faltantes.length > 0) {
@@ -29,7 +34,7 @@ export function leerDatos(req, res, DTO, camposObligatorios) {
     return null;
   }
 
-  return datos;
+  return modelo;
 }
 
 export function responderError(res, error, accion, entidad) {

@@ -1,14 +1,15 @@
-import pool from '../config/db.js';
-import IncidenteCrearDTO from '../dtos/IncidenteCrearDTO.js';
-import IncidenteObtenerDTO from '../dtos/IncidenteObtenerDTO.js';
-import { leerDatos, obtenerId, responderError } from './ayudaControladores.js';
+import IncidentesModel from '../models/IncidentesModel.js';
+import { construirModelo, obtenerId, responderError } from './ayudaControladores.js';
 
-const campos = 'id, titulo, descripcion, categoria_id, prioridad, estado, fecha_creacion, fecha_resolucion, usuario_id';
+const camposObligatorios = ['titulo', 'descripcion', 'categoria_id', 'usuario_id'];
+const noEncontrado = { mensaje: 'No se encontro el incidente.' };
+
+const serializar = (fila) => new IncidentesModel(fila).obtenerDatos();
 
 export async function listar(req, res) {
   try {
-    const [filas] = await pool.execute(`SELECT ${campos} FROM incidente`);
-    return res.status(200).json(filas.map((fila) => new IncidenteObtenerDTO(fila).data));
+    const filas = await IncidentesModel.obtenerTodos();
+    return res.status(200).json(filas.map(serializar));
   } catch (error) {
     return responderError(res, error, 'listar', 'incidentes');
   }
@@ -19,43 +20,26 @@ export async function obtenerPorId(req, res) {
   if (id === null) return;
 
   try {
-    const [filas] = await pool.execute(`SELECT ${campos} FROM incidente WHERE id = ?`, [id]);
-    if (filas.length === 0) {
-      return res.status(404).json({ mensaje: 'No se encontro el incidente.' });
+    const fila = await IncidentesModel.obtenerPorId(id);
+    if (!fila) {
+      return res.status(404).json(noEncontrado);
     }
 
-    return res.status(200).json(new IncidenteObtenerDTO(filas[0]).data);
+    return res.status(200).json(serializar(fila));
   } catch (error) {
     return responderError(res, error, 'obtener', 'el incidente');
   }
 }
 
 export async function crear(req, res) {
-  const datos = leerDatos(req, res, IncidenteCrearDTO, [
-    'titulo',
-    'descripcion',
-    'categoria_id',
-    'usuario_id',
-  ]);
-  if (datos === null) return;
+  const modelo = construirModelo(req, res, IncidentesModel, camposObligatorios);
+  if (modelo === null) return;
 
   try {
-    const [resultado] = await pool.execute(
-      'INSERT INTO incidente (titulo, descripcion, categoria_id, prioridad, estado, usuario_id) VALUES (?, ?, ?, ?, ?, ?)',
-      [
-        datos.titulo,
-        datos.descripcion,
-        datos.categoria_id,
-        datos.prioridad,
-        datos.estado,
-        datos.usuario_id,
-      ],
-    );
-    const [filas] = await pool.execute(`SELECT ${campos} FROM incidente WHERE id = ?`, [
-      resultado.insertId,
-    ]);
+    await modelo.guardar();
+    const fila = await IncidentesModel.obtenerPorId(modelo.id);
 
-    return res.status(201).json(new IncidenteObtenerDTO(filas[0]).data);
+    return res.status(201).json(serializar(fila));
   } catch (error) {
     return responderError(res, error, 'crear', 'el incidente');
   }
@@ -65,33 +49,19 @@ export async function actualizar(req, res) {
   const id = obtenerId(req, res);
   if (id === null) return;
 
-  const datos = leerDatos(req, res, IncidenteCrearDTO, [
-    'titulo',
-    'descripcion',
-    'categoria_id',
-    'usuario_id',
-  ]);
-  if (datos === null) return;
+  const modelo = construirModelo(req, res, IncidentesModel, camposObligatorios);
+  if (modelo === null) return;
 
   try {
-    await pool.execute(
-      'UPDATE incidente SET titulo = ?, descripcion = ?, categoria_id = ?, prioridad = ?, estado = ?, usuario_id = ? WHERE id = ?',
-      [
-        datos.titulo,
-        datos.descripcion,
-        datos.categoria_id,
-        datos.prioridad,
-        datos.estado,
-        datos.usuario_id,
-        id,
-      ],
-    );
-    const [filas] = await pool.execute(`SELECT ${campos} FROM incidente WHERE id = ?`, [id]);
-    if (filas.length === 0) {
-      return res.status(404).json({ mensaje: 'No se encontro el incidente.' });
+    const existente = await IncidentesModel.obtenerPorId(id);
+    if (!existente) {
+      return res.status(404).json(noEncontrado);
     }
 
-    return res.status(200).json(new IncidenteObtenerDTO(filas[0]).data);
+    await modelo.actualizar(id);
+    const fila = await IncidentesModel.obtenerPorId(id);
+
+    return res.status(200).json(serializar(fila));
   } catch (error) {
     return responderError(res, error, 'actualizar', 'el incidente');
   }
@@ -102,9 +72,9 @@ export async function eliminar(req, res) {
   if (id === null) return;
 
   try {
-    const [resultado] = await pool.execute('DELETE FROM incidente WHERE id = ?', [id]);
-    if (resultado.affectedRows === 0) {
-      return res.status(404).json({ mensaje: 'No se encontro el incidente.' });
+    const resultado = await IncidentesModel.eliminar(id);
+    if (!resultado.success) {
+      return res.status(404).json(noEncontrado);
     }
 
     return res.status(200).json({ mensaje: 'Incidente eliminado correctamente.' });
