@@ -7,16 +7,19 @@ import {
   validarArticulo,
   validarFiltrosArticulo,
   validarFiltrosIncidente,
-} from '../src/validator/validaciones.js';
+} from '../src/validators/validaciones.js';
 
 test('incidente requiere campos y enums válidos', () => {
-  assert.deepEqual(validarCrearIncidente({
-    titulo: 'Falla de red',
-    descripcion: 'No hay conexión.',
-    categoria_id: 1,
-    usuario_id: 2,
-    prioridad: 'ALTA',
-  }), []);
+  assert.deepEqual(
+    validarCrearIncidente({
+      titulo: 'Falla de red',
+      descripcion: 'No hay conexión.',
+      categoria_id: 1,
+      usuario_id: 2,
+      prioridad: 'ALTA',
+    }),
+    [],
+  );
   assert.ok(validarCrearIncidente({ titulo: '', estado: 'PENDIENTE' }).length > 0);
 });
 
@@ -34,15 +37,18 @@ test('calificación valida el rango entero y el comentario', () => {
 });
 
 test('artículos validan estado, verificación y campos requeridos', () => {
-  assert.deepEqual(validarArticulo({
-    titulo: 'VPN',
-    problema: 'Falla al conectar',
-    sintomas: 'Timeout',
-    causa: 'Perfil vencido',
-    solucion: 'Actualizar perfil',
-    estado: 'ACTIVO',
-    verificado: true,
-  }), []);
+  assert.deepEqual(
+    validarArticulo({
+      titulo: 'VPN',
+      problema: 'Falla al conectar',
+      sintomas: 'Timeout',
+      causa: 'Perfil vencido',
+      solucion: 'Actualizar perfil',
+      estado: 'ACTIVO',
+      verificado: true,
+    }),
+    [],
+  );
   assert.ok(validarArticulo({ titulo: 12 }).length > 0);
   assert.ok(validarFiltrosArticulo({ verificado: 'maybe' }).length > 0);
 });

@@ -1,0 +1,192 @@
+import { param, validationResult } from 'express-validator';
+
+export const PRIORIDADES = ['BAJA', 'MEDIA', 'ALTA', 'CRITICA'];
+export const ESTADOS_INCIDENTE = ['ABIERTO', 'EN_PROGRESO', 'RESUELTO', 'CERRADO'];
+export const ESTADOS_ARTICULO = ['ACTIVO', 'INACTIVO'];
+
+const BIGINT_MAXIMO = '9223372036854775807';
+const LIMITE_MAXIMO = 100;
+
+const textoValido = (valor) => typeof valor === 'string' && valor.trim().length > 0;
+
+/** Acepta enteros positivos (número o texto) dentro del rango de BIGINT de MySQL. */
+const idValido = (valor) => {
+  const texto = typeof valor === 'string' ? valor : Number.isSafeInteger(valor) && valor > 0 ? String(valor) : '';
+  if (!/^[0-9]+$/.test(texto)) return false;
+  const normalizado = texto.replace(/^0+/, '');
+  return (
+    normalizado.length > 0 &&
+    (normalizado.length < BIGINT_MAXIMO.length ||
+      (normalizado.length === BIGINT_MAXIMO.length && normalizado <= BIGINT_MAXIMO))
+  );
+};
+
+/** Fecha real con formato YYYY-MM-DD (rechaza, por ejemplo, 2026-02-30). */
+const fechaValida = (valor) => {
+  const texto = String(valor ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(texto) || Number(texto.slice(0, 4)) < 1000) return false;
+  const fecha = new Date(`${texto}T00:00:00Z`);
+  return !Number.isNaN(fecha.getTime()) && fecha.toISOString().slice(0, 10) === texto;
+};
+
+const enteroPositivoTexto = (valor) => /^\d+$/.test(valor) && Number.isSafeInteger(Number(valor)) && Number(valor) >= 1;
+
+const mensajeEnum = (campo, valores) => `${campo} debe ser uno de: ${valores.join(', ')}.`;
+
+export function validarId(valor, nombre = 'id') {
+  return idValido(valor) ? [] : [`${nombre} debe ser un entero positivo.`];
+}
+
+export function validarCrearIncidente(cuerpo = {}) {
+  const errores = [];
+  if (!textoValido(cuerpo.titulo) || cuerpo.titulo.trim().length > 180) {
+    errores.push('titulo es obligatorio y debe tener máximo 180 caracteres.');
+  }
+  if (!textoValido(cuerpo.descripcion)) errores.push('descripcion es obligatoria.');
+  if (!idValido(cuerpo.categoria_id)) errores.push('categoria_id debe ser un entero positivo.');
+  if (!idValido(cuerpo.usuario_id)) errores.push('usuario_id debe ser un entero positivo.');
+  if (cuerpo.prioridad !== undefined && !PRIORIDADES.includes(cuerpo.prioridad)) {
+    errores.push(mensajeEnum('prioridad', PRIORIDADES));
+  }
+  if (cuerpo.estado !== undefined && !ESTADOS_INCIDENTE.includes(cuerpo.estado)) {
+    errores.push(mensajeEnum('estado', ESTADOS_INCIDENTE));
+  }
+  return errores;
+}
+
+export function validarCambioEstado(cuerpo = {}) {
+  return ESTADOS_INCIDENTE.includes(cuerpo.estado) ? [] : [mensajeEnum('estado', ESTADOS_INCIDENTE)];
+}
+
+export function validarFiltrosIncidente(consulta = {}) {
+  const errores = [];
+  if (consulta.estado !== undefined && !ESTADOS_INCIDENTE.includes(consulta.estado)) {
+    errores.push(mensajeEnum('estado', ESTADOS_INCIDENTE));
+  }
+  if (consulta.prioridad !== undefined && !PRIORIDADES.includes(consulta.prioridad)) {
+    errores.push(mensajeEnum('prioridad', PRIORIDADES));
+  }
+  for (const campo of ['categoria_id', 'usuario_id']) {
+    if (consulta[campo] !== undefined && !idValido(consulta[campo])) {
+      errores.push(`${campo} debe ser un entero positivo.`);
+    }
+  }
+  for (const campo of ['desde', 'hasta']) {
+    if (consulta[campo] !== undefined && !fechaValida(consulta[campo])) {
+      errores.push(`${campo} debe ser una fecha válida con formato YYYY-MM-DD.`);
+    }
+  }
+  if (fechaValida(consulta.desde) && fechaValida(consulta.hasta) && consulta.desde > consulta.hasta) {
+    errores.push('desde no puede ser posterior a hasta.');
+  }
+  if (consulta.page !== undefined && !enteroPositivoTexto(consulta.page)) {
+    errores.push('page debe ser un entero positivo.');
+  }
+  if (
+    consulta.limit !== undefined &&
+    (!enteroPositivoTexto(consulta.limit) || Number(consulta.limit) > LIMITE_MAXIMO)
+  ) {
+    errores.push(`limit debe ser un entero positivo no mayor a ${LIMITE_MAXIMO}.`);
+  }
+  return errores;
+}
+
+export function validarFiltrosArticulo(consulta = {}) {
+  const errores = [];
+  if (consulta.estado !== undefined && !ESTADOS_ARTICULO.includes(consulta.estado)) {
+    errores.push(mensajeEnum('estado', ESTADOS_ARTICULO));
+  }
+  if (consulta.verificado !== undefined && !['true', 'false'].includes(consulta.verificado)) {
+    errores.push('verificado debe ser true o false.');
+  }
+  return errores;
+}
+
+/** Con `parcial = true` valida el PATCH de estado/verificación; si no, el artículo completo. */
+export function validarArticulo(cuerpo = {}, parcial = false) {
+  const errores = [];
+  for (const campo of ['titulo', 'problema', 'sintomas', 'causa', 'solucion']) {
+    if ((!parcial || cuerpo[campo] !== undefined) && !textoValido(cuerpo[campo])) {
+      errores.push(`${campo} es obligatorio.`);
+    }
+  }
+  if (typeof cuerpo.titulo === 'string' && cuerpo.titulo.trim().length > 200) {
+    errores.push('titulo debe tener máximo 200 caracteres.');
+  }
+  if (cuerpo.estado !== undefined && !ESTADOS_ARTICULO.includes(cuerpo.estado)) {
+    errores.push(mensajeEnum('estado', ESTADOS_ARTICULO));
+  }
+  if (cuerpo.verificado !== undefined && typeof cuerpo.verificado !== 'boolean') {
+    errores.push('verificado debe ser booleano.');
+  }
+  if (parcial && cuerpo.estado === undefined && cuerpo.verificado === undefined) {
+    errores.push('Debe indicar estado o verificado.');
+  }
+  return errores;
+}
+
+export function validarConsultaIa(cuerpo = {}) {
+  return textoValido(cuerpo.pregunta) ? [] : ['pregunta es obligatoria.'];
+}
+
+export function validarCalificacion(cuerpo = {}) {
+  const errores = [];
+  if (!idValido(cuerpo.respuesta_id)) errores.push('respuesta_id debe ser un entero positivo.');
+  if (!Number.isInteger(cuerpo.puntuacion) || cuerpo.puntuacion < 1 || cuerpo.puntuacion > 5) {
+    errores.push('puntuacion debe ser un entero entre 1 y 5.');
+  }
+  if (
+    cuerpo.comentario !== undefined &&
+    cuerpo.comentario !== null &&
+    (typeof cuerpo.comentario !== 'string' || cuerpo.comentario.trim().length > 500)
+  ) {
+    errores.push('comentario debe ser texto de máximo 500 caracteres.');
+  }
+  return errores;
+}
+
+function responderValidacion(res, detalles) {
+  return res.status(400).json({ error: 'Validación fallida.', detalles });
+}
+
+/** Ejecuta una regla sobre req.body o req.query y responde 400 con un detalle por error. */
+function validarEntrada(regla, origen) {
+  return (req, res, next) => {
+    const entrada = req[origen];
+    const objeto = entrada && typeof entrada === 'object' && !Array.isArray(entrada) ? entrada : {};
+    const errores = regla(objeto);
+    return errores.length ? responderValidacion(res, errores) : next();
+  };
+}
+
+function reportarErroresParametros(req, res, next) {
+  const resultado = validationResult(req);
+  if (!resultado.isEmpty()) {
+    return responderValidacion(
+      res,
+      resultado.array().map((item) => item.msg),
+    );
+  }
+  return next();
+}
+
+const validarParametro = (nombre) => [
+  param(nombre).custom((valor) => {
+    const errores = validarId(valor, nombre);
+    if (errores.length) throw new Error(errores[0]);
+    return true;
+  }),
+  reportarErroresParametros,
+];
+
+export const validarIdRuta = validarParametro('id');
+export const validarIdIncidente = validarParametro('incidenteId');
+export const validarIdConsulta = validarParametro('consultaId');
+export const validarListaIncidentes = validarEntrada(validarFiltrosIncidente, 'query');
+export const validarListaArticulos = validarEntrada(validarFiltrosArticulo, 'query');
+export const validarNuevoIncidente = validarEntrada(validarCrearIncidente, 'body');
+export const validarEstadoIncidente = validarEntrada(validarCambioEstado, 'body');
+export const validarNuevoArticulo = validarEntrada(validarArticulo, 'body');
+export const validarActualizacionArticulo = validarEntrada((entrada) => validarArticulo(entrada, true), 'body');
+export const validarNuevaConsultaIa = validarEntrada(validarConsultaIa, 'body');
+export const validarNuevaCalificacion = validarEntrada(validarCalificacion, 'body');

@@ -2,7 +2,8 @@ import * as incidentesService from '../services/incidentesService.js';
 import * as consultasIaService from '../services/consultasIaService.js';
 
 export async function listar(req, res) {
-  res.json(await incidentesService.listarIncidentes(req.query));
+  const { incidentes, paginacion } = await incidentesService.listarIncidentes(req.query);
+  res.json({ data: incidentes, pagination: paginacion });
 }
 
 export async function obtener(req, res) {

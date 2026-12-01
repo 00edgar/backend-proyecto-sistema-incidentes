@@ -1,3 +1,22 @@
+-- Datos de ejemplo del sistema de gestión de incidentes.
+-- Uso: mysql -u root -p < src/database/data.sql  (después de schema.sql)
+-- ATENCIÓN: vacía las tablas antes de insertar, así los IDs siempre empiezan en 1
+-- y el script se puede volver a ejecutar. No lo uses en una base con datos reales.
+SET NAMES utf8mb4;
+
+USE sistema_incidentes;
+
+SET FOREIGN_KEY_CHECKS = 0;
+TRUNCATE TABLE calificacion;
+TRUNCATE TABLE fuente_respuesta;
+TRUNCATE TABLE respuesta_ia;
+TRUNCATE TABLE consulta_ia;
+TRUNCATE TABLE incidente;
+TRUNCATE TABLE articulo_conocimiento;
+TRUNCATE TABLE categoria;
+TRUNCATE TABLE usuario;
+SET FOREIGN_KEY_CHECKS = 1;
+
 -- 1. Usuarios (10 registros)
 INSERT INTO usuario (nombre, correo, area) VALUES
 ('Carlos Méndez', 'cmendez@empresa.com', 'Soporte Nivel 1'),
