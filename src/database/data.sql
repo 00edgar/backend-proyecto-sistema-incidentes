@@ -1,3 +1,24 @@
+-- Datos de ejemplo del sistema de gestión de incidentes.
+-- Uso: mysql -u root -p < src/database/data.sql  (después de schema.sql)
+-- ATENCIÓN: vacía las tablas antes de insertar, así los IDs siempre empiezan en 1
+-- y el script se puede volver a ejecutar. No lo uses en una base con datos reales.
+SET NAMES utf8mb4;
+-- Las fechas de ejemplo están en UTC, igual que las que guarda la API.
+SET time_zone = '+00:00';
+
+USE sistema_incidentes;
+
+SET FOREIGN_KEY_CHECKS = 0;
+TRUNCATE TABLE calificacion;
+TRUNCATE TABLE fuente_respuesta;
+TRUNCATE TABLE respuesta_ia;
+TRUNCATE TABLE consulta_ia;
+TRUNCATE TABLE incidente;
+TRUNCATE TABLE articulo_conocimiento;
+TRUNCATE TABLE categoria;
+TRUNCATE TABLE usuario;
+SET FOREIGN_KEY_CHECKS = 1;
+
 -- 1. Usuarios (10 registros)
 INSERT INTO usuario (nombre, correo, area) VALUES
 ('Carlos Méndez', 'cmendez@empresa.com', 'Soporte Nivel 1'),
@@ -100,7 +121,7 @@ INSERT INTO respuesta_ia (consulta_id, respuesta, fecha_respuesta) VALUES
 (1, 'Solución sugerida: Limpiar caché DNS y restablecer la red en Windows. Pasos recomendados: 1. Abrir CMD como administrador. 2. Ejecutar ipconfig /flushdns. 3. Ejecutar netsh int ip reset. 4. Reiniciar el adaptador.', '2026-10-19 08:20:04'),
 (2, 'Solución sugerida: Revisar conectividad base, actualizar perfil VPN y validar autenticación MFA. Pasos recomendados: 1. Verificar conexión local. 2. Actualizar perfil VPN. 3. Reiniciar servicio de red. 4. Reintentar con MFA.', '2026-10-19 10:15:05'),
 (3, 'Solución sugerida: Limpiar temporales y actualizar el módulo de exportación del ERP. Pasos recomendados: 1. Cerrar procesos colgados. 2. Limpiar %temp%. 3. Actualizar módulo v2.4.1. 4. Reintentar exportación.', '2026-10-20 09:05:04'),
-(5, 'Solución sugerida: Verificar conexión física del cable y ajustar frecuencia del monitor. Pasos recomendados: 1. Revisar y ajustar cable. 2. Probar otro puerto o cable. 3. Configurar a 60Hz.', '2026-10-21 08:55:03');
+(4, 'Solución sugerida: Verificar conexión física del cable y ajustar frecuencia del monitor. Pasos recomendados: 1. Revisar y ajustar cable. 2. Probar otro puerto o cable. 3. Configurar a 60Hz.', '2026-10-21 08:55:03');
 
 -- 7. Fuentes utilizadas y similitud (4 registros)
 INSERT INTO fuente_respuesta (respuesta_id, articulo_id, similitud) VALUES

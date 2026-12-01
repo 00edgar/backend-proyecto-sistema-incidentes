@@ -1,126 +1,108 @@
 import { pool } from '../config/db.js';
+import { limpiarTexto } from '../utils/texto.js';
+
+const COLUMNAS =
+  'id, titulo, descripcion, categoria_id, prioridad, estado, fecha_creacion, fecha_resolucion, usuario_id';
+
+const FILTROS_EXACTOS = ['estado', 'prioridad', 'categoria_id', 'usuario_id'];
+
+function enteroPositivo(valor, predeterminado) {
+  const numero = Number.parseInt(valor ?? predeterminado, 10);
+  if (!Number.isSafeInteger(numero) || numero < 1) {
+    throw new TypeError('La paginación debe usar enteros positivos.');
+  }
+  return numero;
+}
+
+function construirWhere(filtros) {
+  const condiciones = [];
+  const valores = [];
+
+  for (const columna of FILTROS_EXACTOS) {
+    if (filtros[columna] !== undefined) {
+      condiciones.push(`${columna} = ?`);
+      valores.push(filtros[columna]);
+    }
+  }
+  if (filtros.desde) {
+    condiciones.push('fecha_creacion >= ?');
+    valores.push(`${filtros.desde} 00:00:00`);
+  }
+  if (filtros.hasta) {
+    condiciones.push('fecha_creacion < DATE_ADD(?, INTERVAL 1 DAY)');
+    valores.push(`${filtros.hasta} 00:00:00`);
+  }
+
+  const where = condiciones.length ? `WHERE ${condiciones.join(' AND ')}` : '';
+  return { where, valores };
+}
 
 export default class IncidentesModel {
-    constructor(data) {
-        this.id = data.id ?? null;
-        this.titulo = data.titulo;
-        this.descripcion = data.descripcion;
-        this.categoria_id = data.categoria_id;
-        this.prioridad = data.prioridad ?? 'MEDIA';
-        this.estado = data.estado ?? 'ABIERTO';
-        this.fecha_creacion = data.fecha_creacion ?? null;
-        this.fecha_resolucion = data.fecha_resolucion ?? null;
-        this.usuario_id = data.usuario_id;
-    }
+  constructor(datos) {
+    this.id = datos.id ?? null;
+    this.titulo = limpiarTexto(datos.titulo);
+    this.descripcion = limpiarTexto(datos.descripcion);
+    this.categoria_id = datos.categoria_id;
+    this.prioridad = datos.prioridad ?? 'MEDIA';
+    this.estado = datos.estado ?? 'ABIERTO';
+    this.usuario_id = datos.usuario_id;
+  }
 
-    async guardar() {
-        const [result] = await pool.execute(
-            'INSERT INTO incidente (titulo, descripcion, categoria_id, prioridad, estado, usuario_id) VALUES (?, ?, ?, ?, ?, ?)',
-            [this.titulo, this.descripcion, this.categoria_id, this.prioridad, this.estado, this.usuario_id]
-        );
-        this.id = result.insertId;
-        return { success: true, id: this.id, mensaje: 'Incidente registrado exitosamente' };
-    }
+  /** Inserta el incidente; si nace RESUELTO o CERRADO se asigna fecha_resolucion. */
+  async guardar() {
+    const [resultado] = await pool.execute(
+      `INSERT INTO incidente (titulo, descripcion, categoria_id, prioridad, estado, fecha_resolucion, usuario_id)
+       VALUES (?, ?, ?, ?, ?, IF(? IN ('RESUELTO', 'CERRADO'), CURRENT_TIMESTAMP, NULL), ?)`,
+      [this.titulo, this.descripcion, this.categoria_id, this.prioridad, this.estado, this.estado, this.usuario_id],
+    );
+    this.id = resultado.insertId;
+    return this.id;
+  }
 
-    static async obtenerTodos() {
-        const [rows] = await pool.query(
-            'SELECT id, titulo, descripcion, categoria_id, prioridad, estado, fecha_creacion, fecha_resolucion, usuario_id FROM incidente ORDER BY fecha_creacion DESC, id DESC'
-        );
-        return rows;
-    }
+  /**
+   * Devuelve una página de incidentes y el total que cumple los filtros.
+   * LIMIT/OFFSET se interpolan como enteros ya validados: MySQL 8.0.22+ rechaza
+   * esos valores como parámetros de una sentencia preparada.
+   */
+  static async listar(filtros = {}) {
+    const pagina = enteroPositivo(filtros.page, '1');
+    const limite = enteroPositivo(filtros.limit, '20');
+    const desplazamiento = (pagina - 1) * limite;
+    const { where, valores } = construirWhere(filtros);
 
-    static async listar(filtros = {}) {
-        const conditions = [];
-        const values = [];
-        const fields = {
-            estado: 'estado',
-            prioridad: 'prioridad',
-            categoria_id: 'categoria_id',
-            usuario_id: 'usuario_id',
-        };
-        for (const [key, column] of Object.entries(fields)) {
-            if (filtros[key] !== undefined) {
-                conditions.push(`${column} = ?`);
-                values.push(filtros[key]);
-            }
-        }
-        if (filtros.desde) {
-            conditions.push('fecha_creacion >= ?');
-            values.push(`${filtros.desde} 00:00:00`);
-        }
-        if (filtros.hasta) {
-            conditions.push('fecha_creacion < DATE_ADD(?, INTERVAL 1 DAY)');
-            values.push(`${filtros.hasta} 00:00:00`);
-        }
+    const [filas] = await pool.execute(
+      `SELECT ${COLUMNAS} FROM incidente ${where}
+       ORDER BY fecha_creacion DESC, id DESC
+       LIMIT ${limite} OFFSET ${desplazamiento}`,
+      valores,
+    );
+    const [[{ total }]] = await pool.execute(`SELECT COUNT(*) AS total FROM incidente ${where}`, valores);
 
-        const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-        const page = Number(filtros.page || 1);
-        const limit = Number(filtros.limit || 20);
-        const offset = (page - 1) * limit;
-        const [rows] = await pool.execute(
-            `SELECT id, titulo, descripcion, categoria_id, prioridad, estado, fecha_creacion, fecha_resolucion, usuario_id
-             FROM incidente ${where} ORDER BY fecha_creacion DESC, id DESC LIMIT ? OFFSET ?`,
-            [...values, limit, offset]
-        );
-        return { data: rows, pagination: { page, limit } };
-    }
+    return { filas, total: Number(total), pagina, limite };
+  }
 
-    static async obtenerPorId(id) {
-        const [rows] = await pool.execute(
-            'SELECT id, titulo, descripcion, categoria_id, prioridad, estado, fecha_creacion, fecha_resolucion, usuario_id FROM incidente WHERE id = ?',
-            [id]
-        );
-        return rows[0] || null;
-    }
+  static async obtenerPorId(id) {
+    const [filas] = await pool.execute(`SELECT ${COLUMNAS} FROM incidente WHERE id = ?`, [id]);
+    return filas[0] || null;
+  }
 
-    async actualizar(id = this.id) {
-        const [result] = await pool.execute(
-            'UPDATE incidente SET titulo = ?, descripcion = ?, categoria_id = ?, prioridad = ?, estado = ?, fecha_resolucion = ?, usuario_id = ? WHERE id = ?',
-            [this.titulo, this.descripcion, this.categoria_id, this.prioridad, this.estado, this.fecha_resolucion, this.usuario_id, id]
-        );
-        return {
-            success: result.affectedRows > 0,
-            mensaje: result.affectedRows ? 'Incidente actualizado exitosamente' : 'Incidente no encontrado',
-        };
-    }
+  static async existe(id) {
+    const [filas] = await pool.execute('SELECT id FROM incidente WHERE id = ?', [id]);
+    return filas.length > 0;
+  }
 
-    static async actualizarEstado(id, estado) {
-        const [result] = await pool.execute(
-            `UPDATE incidente
-             SET estado = ?,
-                 fecha_resolucion = CASE
-                   WHEN ? IN ('RESUELTO', 'CERRADO') THEN COALESCE(fecha_resolucion, CURRENT_TIMESTAMP)
-                   ELSE NULL
-                 END
-             WHERE id = ?`,
-            [estado, estado, id]
-        );
-        if (result.affectedRows === 0) {
-            const [rows] = await pool.execute('SELECT id FROM incidente WHERE id = ?', [id]);
-            if (rows.length === 0) return null;
-        }
-        return this.obtenerPorId(id);
-    }
-
-    static async eliminar(id) {
-        const [result] = await pool.execute('DELETE FROM incidente WHERE id = ?', [id]);
-        return {
-            success: result.affectedRows > 0,
-            mensaje: result.affectedRows ? 'Incidente eliminado exitosamente' : 'Incidente no encontrado',
-        };
-    }
-
-    obtenerDatos() {
-        return {
-            id: this.id,
-            titulo: this.titulo,
-            descripcion: this.descripcion,
-            categoria_id: this.categoria_id,
-            prioridad: this.prioridad,
-            estado: this.estado,
-            fecha_creacion: this.fecha_creacion,
-            fecha_resolucion: this.fecha_resolucion,
-            usuario_id: this.usuario_id,
-        };
-    }
+  static async actualizarEstado(id, estado) {
+    const [resultado] = await pool.execute(
+      `UPDATE incidente
+       SET estado = ?,
+           fecha_resolucion = CASE
+             WHEN ? IN ('RESUELTO', 'CERRADO') THEN COALESCE(fecha_resolucion, CURRENT_TIMESTAMP)
+             ELSE NULL
+           END
+       WHERE id = ?`,
+      [estado, estado, id],
+    );
+    if (resultado.affectedRows === 0 && !(await this.existe(id))) return null;
+    return this.obtenerPorId(id);
+  }
 }
