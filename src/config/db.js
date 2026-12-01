@@ -10,9 +10,16 @@ export const pool = mysql.createPool({
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME,
   charset: 'utf8mb4',
+  // Todas las fechas se manejan en UTC, sin depender de la zona del servidor Node ni de MySQL.
+  timezone: 'Z',
   waitForConnections: true,
   connectionLimit: Number(process.env.DB_CONNECTION_LIMIT || 10),
   queueLimit: 0,
+});
+
+// Cada conexión nueva usa UTC para CURRENT_TIMESTAMP y las comparaciones de fechas.
+pool.on('connection', (conexion) => {
+  conexion.query("SET time_zone = '+00:00'");
 });
 
 export async function verificarConexion() {

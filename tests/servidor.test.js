@@ -9,11 +9,19 @@ import { escuchar } from '../src/servidor.js';
 const raiz = fileURLToPath(new URL('..', import.meta.url));
 
 test('escuchar rechaza si el puerto está ocupado', async () => {
+  // Ambos escuchan en la dirección comodín para que el choque ocurra en cualquier plataforma.
   const ocupado = createServer();
-  await new Promise((resolve) => ocupado.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => ocupado.listen(0, resolve));
+  let servidor;
   try {
-    await assert.rejects(escuchar(express(), ocupado.address().port), { code: 'EADDRINUSE' });
+    await assert.rejects(
+      escuchar(express(), ocupado.address().port).then((s) => {
+        servidor = s;
+      }),
+      { code: 'EADDRINUSE' },
+    );
   } finally {
+    servidor?.close();
     ocupado.close();
   }
 });

@@ -57,7 +57,8 @@ const openapi = {
     description:
       'Endpoints de incidentes, artículos técnicos e historial de consultas IA. ' +
       'Las operaciones de escritura requieren el encabezado x-api-key. ' +
-      'Los textos se guardan sin espacios al inicio ni al final.',
+      'Los textos se guardan sin espacios al inicio ni al final. ' +
+      'Todas las fechas están en UTC; los filtros desde/hasta se interpretan como días UTC.',
   },
   servers: [{ url: '/api/v1' }],
   components: {

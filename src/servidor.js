@@ -1,4 +1,5 @@
 import { validarEntorno } from './config/entorno.js';
+import { describirError } from './utils/errores.js';
 
 /** Inicia el servidor HTTP; rechaza la promesa si el puerto no está disponible. */
 export function escuchar(app, puerto) {
@@ -25,20 +26,20 @@ export async function iniciar() {
     servidor = await escuchar(app, puerto);
   } catch (error) {
     await pool.end().catch(() => {});
-    throw new Error(`No se pudo iniciar la API: ${error.message}`, { cause: error });
+    throw new Error(`No se pudo iniciar la API: ${describirError(error)}`, { cause: error });
   }
   console.log(`API escuchando en el puerto ${puerto}`);
 
   const cerrar = () => {
     servidor.close(async (error) => {
       if (error) {
-        console.error('Error al cerrar el servidor:', error.message);
+        console.error('Error al cerrar el servidor:', describirError(error));
         process.exitCode = 1;
       }
       try {
         await pool.end();
       } catch (errorPool) {
-        console.error('Error al cerrar el pool de conexiones:', errorPool.message);
+        console.error('Error al cerrar el pool de conexiones:', describirError(errorPool));
         process.exitCode = 1;
       }
     });

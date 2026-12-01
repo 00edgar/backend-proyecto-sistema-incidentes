@@ -45,3 +45,17 @@ test('RATE_LIMIT_MAX usa 100 por defecto y exige entero positivo', () => {
   assert.throws(() => leerLimitePeticiones('0'));
   assert.throws(() => leerLimitePeticiones('abc'));
 });
+
+test('describirError da un texto útil para AggregateError con mensaje vacío', async () => {
+  const { describirError } = await import('../src/utils/errores.js');
+  const agregado = new AggregateError(
+    [
+      Object.assign(new Error('connect ECONNREFUSED ::1:3306'), { code: 'ECONNREFUSED' }),
+      Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:3306'), { code: 'ECONNREFUSED' }),
+    ],
+    '',
+  );
+  assert.equal(describirError(agregado), 'connect ECONNREFUSED ::1:3306; connect ECONNREFUSED 127.0.0.1:3306');
+  assert.equal(describirError(Object.assign(new AggregateError([], ''), { code: 'ECONNREFUSED' })), 'ECONNREFUSED');
+  assert.equal(describirError(new Error('falla')), 'falla');
+});

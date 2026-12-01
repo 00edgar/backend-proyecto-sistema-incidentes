@@ -111,7 +111,7 @@ Las lecturas (`GET`) son públicas. Las operaciones de escritura (`POST`, `PUT`,
 | `PATCH` | `/api/v1/articulos/:id/estado`                    | Sí    | Cambiar `estado` y/o `verificado`                   |
 | `POST`  | `/api/v1/consultas-ia/:consultaId/calificaciones` | Sí    | Calificar una respuesta de esa consulta             |
 
-Filtros de `GET /api/v1/incidentes`: `estado`, `prioridad`, `categoria_id`, `usuario_id`, `desde` y `hasta` (`YYYY-MM-DD`), `page` (por defecto 1) y `limit` (por defecto 20, máximo 100). La respuesta incluye la paginación:
+Filtros de `GET /api/v1/incidentes`: `estado`, `prioridad`, `categoria_id`, `usuario_id`, `desde` y `hasta` (`YYYY-MM-DD`, días en UTC), `page` (por defecto 1) y `limit` (por defecto 20, máximo 100). La respuesta incluye la paginación:
 
 ```json
 {
@@ -159,6 +159,10 @@ Al pasar a `RESUELTO` o `CERRADO` se asigna `fecha_resolucion`; al reabrir el in
 `respuesta_id` debe corresponder a una respuesta de la consulta indicada en la URL.
 
 `PATCH /api/v1/articulos/:id/estado` solo acepta `estado` y `verificado`; cualquier otra propiedad responde `400`. En las respuestas, `verificado` siempre es `true` o `false`.
+
+## Fechas
+
+La API trabaja en UTC: cada conexión fija `time_zone = '+00:00'` en MySQL y las fechas se devuelven en formato ISO con `Z` (por ejemplo `2026-10-19T08:20:04.000Z`). Los datos de ejemplo de `data.sql` también están en UTC. Convierte a la zona local en el cliente.
 
 ## Códigos HTTP y errores
 

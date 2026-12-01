@@ -3,6 +3,8 @@
 -- ATENCIÓN: vacía las tablas antes de insertar, así los IDs siempre empiezan en 1
 -- y el script se puede volver a ejecutar. No lo uses en una base con datos reales.
 SET NAMES utf8mb4;
+-- Las fechas de ejemplo están en UTC, igual que las que guarda la API.
+SET time_zone = '+00:00';
 
 USE sistema_incidentes;
 
