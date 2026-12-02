@@ -77,7 +77,9 @@ Si la base ya existía antes de agregar el atributo de verificación de artícul
 | `API_KEY`             | Sí          | Clave para las rutas de escritura; mínimo 16 caracteres.                                                           |
 | `TRUST_PROXY`         | No          | Detrás de un balanceador: número de proxies de confianza (p. ej. `1`) o lista de IP/subredes. `true` no se acepta. |
 | `RATE_LIMIT_MAX`      | No          | Peticiones permitidas por IP cada 15 minutos en `/api` (por defecto `100`). El health check no cuenta.             |
+| `CORS_ORIGINS`        | No          | Orígenes web autorizados separados por comas, sin rutas (por ejemplo `http://localhost:5500`).                     |
 
+`CORS_ORIGINS` compara orígenes exactos. El `.env.example` permite los dos hostnames locales del frontend; agrega explícitamente el origen del despliegue. CORS no sustituye la API key ni la autenticación.
 ## Autenticación
 
 Las lecturas (`GET`) son públicas. Las operaciones de escritura (`POST`, `PUT`, `PATCH`) requieren el encabezado `x-api-key` con el valor de `API_KEY`; sin él responden `401`. Es una clave compartida para uso interno; si más adelante se necesitan usuarios con roles, se puede reemplazar el middleware `src/middlewares/autenticar.js` por autenticación con JWT sin tocar las rutas.
@@ -112,6 +114,15 @@ Las lecturas (`GET`) son públicas. Las operaciones de escritura (`POST`, `PUT`,
 | `PUT`   | `/api/v1/articulos/:id`                           | Sí    | Reemplazar datos del artículo                       |
 | `PATCH` | `/api/v1/articulos/:id/estado`                    | Sí    | Cambiar `estado` y/o `verificado`                   |
 | `POST`  | `/api/v1/consultas-ia/:consultaId/calificaciones` | Sí    | Calificar una respuesta de esa consulta             |
+| `GET`   | `/api/v1/indicadores/:nombre`                     | No    | Consultar indicadores analíticos                    |
+
+Los indicadores disponibles son `total-por-periodo`, `por-categoria`, `tendencia`, `tasa-resolucion`, `tiempo-promedio`, `categoria-mas-recurrente` y `por-prioridad`. Admiten filtros opcionales `desde`, `hasta`, `categoria_id` y `prioridad`; `total-por-periodo` agrupa por mes y `tendencia` por día. La tasa considera resueltos los estados `RESUELTO` y `CERRADO`; el tiempo promedio se expresa en horas.
+
+```http
+GET /api/v1/indicadores/por-categoria?desde=2026-11-01&hasta=2026-11-30
+```
+
+Los indicadores se entregan bajo la propiedad `data`; las métricas escalares devuelven un objeto y las agrupadas, un arreglo.
 
 Filtros de `GET /api/v1/incidentes`: `estado`, `prioridad`, `categoria_id`, `usuario_id`, `desde` y `hasta` (`YYYY-MM-DD`, días en UTC, hasta 9998-12-31), `page` (por defecto 1) y `limit` (por defecto 20, máximo 100). La respuesta incluye la paginación:
 

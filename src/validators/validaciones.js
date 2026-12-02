@@ -114,6 +114,31 @@ export function validarFiltrosArticulo(consulta = {}) {
   return errores;
 }
 
+export function validarFiltrosIndicador(consulta = {}) {
+  const errores = [];
+  const permitidos = new Set(['desde', 'hasta', 'categoria_id', 'prioridad']);
+  const desconocidos = Object.keys(consulta).filter((campo) => !permitidos.has(campo));
+
+  if (desconocidos.length) {
+    errores.push(`Filtros no permitidos: ${desconocidos.join(', ')}.`);
+  }
+  if (consulta.prioridad !== undefined && !PRIORIDADES.includes(consulta.prioridad)) {
+    errores.push(mensajeEnum('prioridad', PRIORIDADES));
+  }
+  if (consulta.categoria_id !== undefined && !idValido(consulta.categoria_id)) {
+    errores.push('categoria_id debe ser un entero positivo.');
+  }
+  for (const campo of ['desde', 'hasta']) {
+    if (consulta[campo] !== undefined && !fechaValida(consulta[campo])) {
+      errores.push(`${campo} debe ser una fecha válida (YYYY-MM-DD) entre 1000-01-01 y 9998-12-31.`);
+    }
+  }
+  if (fechaValida(consulta.desde) && fechaValida(consulta.hasta) && consulta.desde > consulta.hasta) {
+    errores.push('desde no puede ser posterior a hasta.');
+  }
+  return errores;
+}
+
 export function validarArticulo(cuerpo = {}) {
   const errores = [];
   for (const campo of CAMPOS_ARTICULO) {
@@ -212,6 +237,7 @@ export const validarIdIncidente = validarParametro('incidenteId');
 export const validarIdConsulta = validarParametro('consultaId');
 export const validarListaIncidentes = validarEntrada(validarFiltrosIncidente, 'query');
 export const validarListaArticulos = validarEntrada(validarFiltrosArticulo, 'query');
+export const validarListaIndicadores = validarEntrada(validarFiltrosIndicador, 'query');
 export const validarNuevoIncidente = validarEntrada(validarCrearIncidente, 'body');
 export const validarEstadoIncidente = validarEntrada(validarCambioEstadoIncidente, 'body');
 export const validarNuevoArticulo = validarEntrada(validarArticulo, 'body');
