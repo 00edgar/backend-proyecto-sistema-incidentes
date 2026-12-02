@@ -1,0 +1,726 @@
+{
+  "id": "indexacionArticulos",
+  "name": "Indexacion de articulos en Qdrant",
+  "nodes": [
+    {
+      "name": "Webhook indexacion",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "2b7d4c1e-8a35-4f60-b1d9-5e3a9c7f0d21",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "indexacion-articulos",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "nodoIndexacion01"
+    },
+    {
+      "name": "Validar solicitud",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const solicitud = $input.first().json;\nconst cabeceras = solicitud.headers ?? {};\nconst cuerpo = solicitud.body ?? {};\nconst tokenEsperado = $env.N8N_TOKEN_SECRETO ?? '';\n\nfunction rechazar(codigoHttp, mensaje) {\n  return [{ json: { valida: false, codigoHttp, respuesta: { estado: 'Error', mensaje } } }];\n}\n\nif (!tokenEsperado || cabeceras['x-token-secreto'] !== tokenEsperado) {\n  return rechazar(401, 'Token no autorizado');\n}\n\nconst modosPermitidos = ['indexarTodos', 'indexarSeleccionados', 'eliminarDelIndice'];\nconst modo = cuerpo.modo;\nif (!modosPermitidos.includes(modo)) {\n  return rechazar(400, 'modo debe ser indexarTodos, indexarSeleccionados o eliminarDelIndice');\n}\n\nconst coleccion = cuerpo.coleccion ?? $env.QDRANT_COLECCION ?? 'articulosConocimiento';\nif (typeof coleccion !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(coleccion)) {\n  return rechazar(400, 'coleccion tiene un nombre no valido');\n}\n\nconst idsRecibidos = cuerpo.idsArticulos ?? [];\nconst sonIdsValidos = Array.isArray(idsRecibidos) && idsRecibidos.every((id) => Number.isInteger(id) && id > 0);\nif (!sonIdsValidos) {\n  return rechazar(400, 'idsArticulos debe ser una lista de enteros positivos');\n}\n\nconst idsArticulos = [...new Set(idsRecibidos)];\nif (modo !== 'indexarTodos' && idsArticulos.length === 0) {\n  return rechazar(400, 'idsArticulos es obligatorio para este modo');\n}\nif (idsArticulos.length > 500) {\n  return rechazar(400, 'idsArticulos admite como maximo 500 elementos');\n}\n\nreturn [{ json: { valida: true, modo, coleccion, idsArticulos, idsTexto: idsArticulos.join(',') } }];"
+      },
+      "id": "nodoIndexacion02"
+    },
+    {
+      "name": "Solicitud valida",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condicionSolicitudValida",
+              "leftValue": "={{ $json.valida }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "nodoIndexacion03"
+    },
+    {
+      "name": "Consultar articulos",
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        720,
+        200
+      ],
+      "credentials": {
+        "mySql": {
+          "id": "mysqlIncidentes",
+          "name": "MySQL incidentes"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, titulo, problema, sintomas, causa, solucion, fecha_creacion, estado, verificado FROM articulo_conocimiento WHERE $1 = 'indexarTodos' OR FIND_IN_SET(id, $2) > 0 ORDER BY id",
+        "options": {
+          "queryReplacement": "={{ [$json.modo, $json.idsTexto] }}"
+        }
+      },
+      "id": "nodoIndexacion04",
+      "alwaysOutputData": true
+    },
+    {
+      "name": "Clasificar articulos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        100
+      ],
+      "parameters": {
+        "jsCode": "const parametros = $('Validar solicitud').first().json;\nconst huboFallaDeBaseDeDatos = $input.all().some((elemento) => elemento.json.error !== undefined);\nif (huboFallaDeBaseDeDatos) {\n  return [{ json: { fallaBaseDatos: true } }];\n}\nconst filas = $input.all().map((elemento) => elemento.json).filter((fila) => fila.id !== undefined);\n\nfunction esElegible(fila) {\n  return String(fila.estado).toUpperCase() === 'ACTIVO' && Number(fila.verificado) === 1;\n}\n\nfunction categoriaDelTitulo(titulo) {\n  return String(titulo).match(/^\\[([^\\]]+)\\]/)?.[1] ?? null;\n}\n\nfunction textoParaEmbedding(fila) {\n  return [fila.titulo, fila.problema, fila.sintomas, fila.causa, fila.solucion].join('\\n');\n}\n\nfunction fechaIso(valor) {\n  const texto = typeof valor === 'string' && !/(Z|[+-]\\d{2}:?\\d{2})$/.test(valor) ? valor.replace(' ', 'T') + 'Z' : valor;\n  const fecha = new Date(texto);\n  return Number.isNaN(fecha.getTime()) ? null : fecha.toISOString();\n}\n\nlet elegibles = [];\nlet idsADarDeBaja = [];\n\nif (parametros.modo === 'eliminarDelIndice') {\n  idsADarDeBaja = parametros.idsArticulos;\n} else {\n  elegibles = filas.filter(esElegible).map((fila) => ({\n    id: fila.id,\n    texto: textoParaEmbedding(fila),\n    payload: {\n      idArticulo: fila.id,\n      titulo: fila.titulo,\n      categoria: categoriaDelTitulo(fila.titulo),\n      problema: fila.problema,\n      solucion: fila.solucion,\n      fecha: fechaIso(fila.fecha_creacion),\n    },\n  }));\n  const idsEncontrados = new Set(filas.map((fila) => String(fila.id)));\n  const idsInexistentes = parametros.modo === 'indexarSeleccionados'\n    ? parametros.idsArticulos.filter((id) => !idsEncontrados.has(String(id)))\n    : [];\n  idsADarDeBaja = [...filas.filter((fila) => !esElegible(fila)).map((fila) => fila.id), ...idsInexistentes];\n}\n\nconst idsAConsultar = [...elegibles.map((articulo) => articulo.id), ...idsADarDeBaja];\nreturn [{ json: { elegibles, idsADarDeBaja, idsAConsultar, fallaBaseDatos: false } }];"
+      },
+      "id": "nodoIndexacion05"
+    },
+    {
+      "name": "Consulta de MySQL correcta",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1080,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condicionConsultaCorrecta",
+              "leftValue": "={{ $json.fallaBaseDatos }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "nodoIndexacion20"
+    },
+    {
+      "name": "Consultar puntos existentes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        100
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.QDRANT_URL + '/collections/' + $('Validar solicitud').first().json.coleccion + '/points' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { ids: $('Clasificar articulos').first().json.idsAConsultar, with_payload: false, with_vector: false } }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "nodoIndexacion06"
+    },
+    {
+      "name": "Determinar operaciones",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        100
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "jsCode": "const clasificacion = $('Clasificar articulos').first().json;\nconst respuesta = $input.first().json;\n\nif (respuesta.statusCode !== 200 && respuesta.statusCode !== 404) {\n  throw new Error(String(respuesta.statusCode) + ' al consultar los puntos existentes');\n}\n\nconst idsExistentes = new Set(respuesta.statusCode === 200 ? (respuesta.body.result ?? []).map((punto) => punto.id) : []);\nconst elegibles = clasificacion.elegibles;\n\nreturn [{\n  json: {\n    hayPorIndexar: elegibles.length > 0,\n    indexados: elegibles.filter((articulo) => !idsExistentes.has(articulo.id)).length,\n    actualizados: elegibles.filter((articulo) => idsExistentes.has(articulo.id)).length,\n    idsAEliminar: clasificacion.idsADarDeBaja.filter((id) => idsExistentes.has(id)),\n  },\n}];"
+      },
+      "id": "nodoIndexacion07"
+    },
+    {
+      "name": "Hay articulos por indexar",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1680,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condicionHayPorIndexar",
+              "leftValue": "={{ $json.hayPorIndexar }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "nodoIndexacion08"
+    },
+    {
+      "name": "Generar embeddings de articulos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        0
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PROVEEDOR_MODELO_URL_BASE + '/v1/embeddings' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + ($env.PROVEEDOR_MODELO_API_KEY || 'sin-clave') }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: $env.PROVEEDOR_MODELO_NOMBRE_EMBEDDINGS, input: $('Clasificar articulos').first().json.elegibles.map((articulo) => articulo.texto) } }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "nodoIndexacion09"
+    },
+    {
+      "name": "Preparar puntos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        0
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "jsCode": "const elegibles = $('Clasificar articulos').first().json.elegibles;\nconst vectores = $input.first().json.data;\n\nif (!Array.isArray(vectores) || vectores.length !== elegibles.length) {\n  throw new Error('El proveedor de embeddings devolvio una cantidad de vectores distinta a la esperada');\n}\n\nconst vectoresOrdenados = [...vectores].sort((a, b) => a.index - b.index);\nconst puntos = elegibles.map((articulo, posicion) => ({\n  id: articulo.id,\n  vector: vectoresOrdenados[posicion].embedding,\n  payload: articulo.payload,\n}));\n\nreturn [{ json: { puntos, tamanoVector: puntos[0].vector.length } }];"
+      },
+      "id": "nodoIndexacion10"
+    },
+    {
+      "name": "Asegurar coleccion",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        0
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $env.QDRANT_URL + '/collections/' + $('Validar solicitud').first().json.coleccion + '' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { vectors: { size: $json.tamanoVector, distance: 'Cosine' } } }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "nodoIndexacion11"
+    },
+    {
+      "name": "Guardar puntos en Qdrant",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        0
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $env.QDRANT_URL + '/collections/' + $('Validar solicitud').first().json.coleccion + '/points?wait=true' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { points: $('Preparar puntos').first().json.puntos } }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "nodoIndexacion12"
+    },
+    {
+      "name": "Hay puntos por eliminar",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2880,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condicionHayPorEliminar",
+              "leftValue": "={{ $('Determinar operaciones').first().json.idsAEliminar.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "nodoIndexacion13"
+    },
+    {
+      "name": "Eliminar puntos del indice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3120,
+        100
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.QDRANT_URL + '/collections/' + $('Validar solicitud').first().json.coleccion + '/points/delete?wait=true' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { points: $('Determinar operaciones').first().json.idsAEliminar } }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "nodoIndexacion14"
+    },
+    {
+      "name": "Armar respuesta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const operaciones = $('Determinar operaciones').first().json;\n\nreturn [{\n  json: {\n    codigoHttp: 200,\n    respuesta: {\n      indexados: operaciones.indexados,\n      actualizados: operaciones.actualizados,\n      eliminados: operaciones.idsAEliminar.length,\n    },\n  },\n}];"
+      },
+      "id": "nodoIndexacion15"
+    },
+    {
+      "name": "Error de MySQL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        400
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { codigoHttp: 502, respuesta: { estado: 'Error', mensaje: 'La base de datos no esta disponible' } } }];"
+      },
+      "id": "nodoIndexacion16"
+    },
+    {
+      "name": "Error de embeddings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        300
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { codigoHttp: 502, respuesta: { estado: 'Error', mensaje: 'El servicio de embeddings no esta disponible' } } }];"
+      },
+      "id": "nodoIndexacion17"
+    },
+    {
+      "name": "Error de Qdrant",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        400
+      ],
+      "parameters": {
+        "jsCode": "const mensajeOrigen = String($input.first().json.error?.message ?? '');\nconst datosRechazados = /^\\s*400\\b/.test(mensajeOrigen);\nconst mensaje = datosRechazados\n  ? 'La base vectorial rechazo los datos. Revisar que la dimension de la coleccion coincida con la del modelo de embeddings'\n  : 'La base vectorial no esta disponible';\nreturn [{ json: { codigoHttp: 502, respuesta: { estado: 'Error', mensaje } } }];"
+      },
+      "id": "nodoIndexacion18"
+    },
+    {
+      "name": "Responder",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3600,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.respuesta }}",
+        "options": {
+          "responseCode": "={{ $json.codigoHttp }}"
+        }
+      },
+      "id": "nodoIndexacion19"
+    }
+  ],
+  "connections": {
+    "Webhook indexacion": {
+      "main": [
+        [
+          {
+            "node": "Validar solicitud",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar solicitud": {
+      "main": [
+        [
+          {
+            "node": "Solicitud valida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Solicitud valida": {
+      "main": [
+        [
+          {
+            "node": "Consultar articulos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar articulos": {
+      "main": [
+        [
+          {
+            "node": "Clasificar articulos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar articulos": {
+      "main": [
+        [
+          {
+            "node": "Consulta de MySQL correcta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consultar puntos existentes": {
+      "main": [
+        [
+          {
+            "node": "Determinar operaciones",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error de Qdrant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Determinar operaciones": {
+      "main": [
+        [
+          {
+            "node": "Hay articulos por indexar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error de Qdrant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hay articulos por indexar": {
+      "main": [
+        [
+          {
+            "node": "Generar embeddings de articulos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hay puntos por eliminar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generar embeddings de articulos": {
+      "main": [
+        [
+          {
+            "node": "Preparar puntos",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error de embeddings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar puntos": {
+      "main": [
+        [
+          {
+            "node": "Asegurar coleccion",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error de embeddings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Asegurar coleccion": {
+      "main": [
+        [
+          {
+            "node": "Guardar puntos en Qdrant",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error de Qdrant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar puntos en Qdrant": {
+      "main": [
+        [
+          {
+            "node": "Hay puntos por eliminar",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error de Qdrant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hay puntos por eliminar": {
+      "main": [
+        [
+          {
+            "node": "Eliminar puntos del indice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Eliminar puntos del indice": {
+      "main": [
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error de Qdrant",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar respuesta": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error de MySQL": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error de embeddings": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error de Qdrant": {
+      "main": [
+        [
+          {
+            "node": "Responder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consulta de MySQL correcta": {
+      "main": [
+        [
+          {
+            "node": "Consultar puntos existentes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error de MySQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
