@@ -3,6 +3,7 @@ import swaggerUi from 'swagger-ui-express';
 import incidentesRouter from './routers/incidentesRouter.js';
 import articulosRouter from './routers/articulosRouter.js';
 import consultasIaRouter from './routers/consultasIaRouter.js';
+import catalogosRouter from './routers/catalogosRouter.js';
 import { manejarErrores } from './middlewares/manejarErrores.js';
 import limitarPeticiones from './middlewares/limitarPeticiones.js';
 import { verificarConexion } from './config/db.js';
@@ -30,6 +31,7 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapi));
 app.use('/api/v1/incidentes', incidentesRouter);
 app.use('/api/v1/articulos', articulosRouter);
 app.use('/api/v1/consultas-ia', consultasIaRouter);
+app.use('/api/v1', catalogosRouter);
 app.use((req, res) => {
   res.status(404).json({ error: 'Ruta no encontrada.' });
 });

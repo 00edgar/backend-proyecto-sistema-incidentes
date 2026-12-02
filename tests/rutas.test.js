@@ -369,3 +369,21 @@ describe('consultas IA y calificaciones: éxito', () => {
     assert.deepEqual(consultas[0].params, [4, null, 3, '1']);
   });
 });
+
+describe('catálogos', () => {
+  test('GET /categorias devuelve las categorías ordenadas por nombre', async () => {
+    const consultas = simularBaseDatos([[/FROM categoria/, [{ id: 1, nombre: 'Redes', descripcion: null }]]]);
+    const { status, cuerpo } = await pedir('GET', '/api/v1/categorias');
+    assert.equal(status, 200);
+    assert.deepEqual(cuerpo.data, [{ id: 1, nombre: 'Redes', descripcion: null }]);
+    assert.match(consultas[0].sql, /ORDER BY nombre/);
+  });
+
+  test('GET /usuarios no expone el correo', async () => {
+    const consultas = simularBaseDatos([[/FROM usuario/, [{ id: 2, nombre: 'Ana', area: 'TI' }]]]);
+    const { status, cuerpo } = await pedir('GET', '/api/v1/usuarios');
+    assert.equal(status, 200);
+    assert.deepEqual(cuerpo.data, [{ id: 2, nombre: 'Ana', area: 'TI' }]);
+    assert.doesNotMatch(consultas[0].sql, /correo/);
+  });
+});
