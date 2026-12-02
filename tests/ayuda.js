@@ -46,16 +46,22 @@ export async function iniciarServidor() {
   });
   const base = `http://127.0.0.1:${servidor.address().port}`;
 
-  const pedir = async (metodo, ruta, { cuerpo, apiKey, crudo } = {}) => {
-    const headers = {};
+  const pedir = async (metodo, ruta, { cuerpo, apiKey, crudo, origen, encabezadosAdicionales = {} } = {}) => {
+    const headers = { ...encabezadosAdicionales };
     if (cuerpo !== undefined || crudo !== undefined) headers['content-type'] = 'application/json';
     if (apiKey) headers['x-api-key'] = apiKey;
+    if (origen) headers.origin = origen;
     const respuesta = await fetch(base + ruta, {
       method: metodo,
       headers,
       body: crudo ?? (cuerpo === undefined ? undefined : JSON.stringify(cuerpo)),
     });
-    return { status: respuesta.status, cuerpo: await respuesta.json() };
+    const texto = await respuesta.text();
+    return {
+      status: respuesta.status,
+      cuerpo: texto ? JSON.parse(texto) : null,
+      encabezados: respuesta.headers,
+    };
   };
 
   const cerrar = async () => {

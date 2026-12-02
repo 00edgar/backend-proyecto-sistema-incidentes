@@ -42,6 +42,39 @@ export function leerLimitePeticiones(valor = process.env.RATE_LIMIT_MAX) {
   return numero;
 }
 
+export function leerOrigenesCors(valor = process.env.CORS_ORIGINS) {
+  const texto = (valor ?? '').trim();
+  if (!texto) return [];
+
+  const origenes = texto.split(',').map((origen) => origen.trim());
+  if (origenes.some((origen) => !origen)) {
+    throw new Error('CORS_ORIGINS debe contener orígenes HTTP/HTTPS válidos separados por comas.');
+  }
+
+  const normalizados = origenes.map((origen) => {
+    let url;
+    try {
+      url = new URL(origen);
+    } catch {
+      throw new Error('CORS_ORIGINS debe contener orígenes HTTP/HTTPS válidos separados por comas.');
+    }
+
+    if (
+      !['http:', 'https:'].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.pathname !== '/' ||
+      url.search ||
+      url.hash
+    ) {
+      throw new Error('CORS_ORIGINS debe contener orígenes HTTP/HTTPS válidos sin rutas ni credenciales.');
+    }
+    return url.origin;
+  });
+
+  return [...new Set(normalizados)];
+}
+
 /**
  * Revisa todas las variables de entorno y lanza un único error con todos los problemas.
  * Se llama al arrancar, antes de cargar la app y el pool de conexiones.
@@ -67,6 +100,7 @@ export function validarEntorno(entorno = process.env) {
   for (const [nombre, leer] of [
     ['TRUST_PROXY', leerTrustProxy],
     ['RATE_LIMIT_MAX', leerLimitePeticiones],
+    ['CORS_ORIGINS', leerOrigenesCors],
   ]) {
     try {
       leer(entorno[nombre]);

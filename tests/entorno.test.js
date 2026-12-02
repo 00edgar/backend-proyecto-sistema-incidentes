@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { leerLimitePeticiones, leerTrustProxy, validarEntorno } from '../src/config/entorno.js';
+import { leerLimitePeticiones, leerOrigenesCors, leerTrustProxy, validarEntorno } from '../src/config/entorno.js';
 
 const entornoValido = {
   DB_HOST: 'localhost',
@@ -44,6 +44,20 @@ test('RATE_LIMIT_MAX usa 100 por defecto y exige entero positivo', () => {
   assert.equal(leerLimitePeticiones('250'), 250);
   assert.throws(() => leerLimitePeticiones('0'));
   assert.throws(() => leerLimitePeticiones('abc'));
+});
+
+test('CORS_ORIGINS normaliza orígenes HTTP/HTTPS y elimina duplicados', () => {
+  assert.deepEqual(leerOrigenesCors('http://localhost:5500/, https://frontend.example, http://localhost:5500'), [
+    'http://localhost:5500',
+    'https://frontend.example',
+  ]);
+  assert.deepEqual(leerOrigenesCors(''), []);
+});
+
+test('CORS_ORIGINS rechaza comodines, rutas y elementos vacíos', () => {
+  for (const origenes of ['*', 'https://frontend.example/app', 'http://localhost:5500,']) {
+    assert.throws(() => leerOrigenesCors(origenes), /CORS_ORIGINS/);
+  }
 });
 
 test('describirError da un texto útil para AggregateError con mensaje vacío', async () => {

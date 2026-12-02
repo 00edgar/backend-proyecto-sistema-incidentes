@@ -127,6 +127,43 @@ const openapi = {
         type: 'object',
         properties: { id: { type: 'integer' }, nombre: { type: 'string' }, area: { type: 'string' } },
       },
+      IndicadorPorPeriodo: {
+        type: 'object',
+        properties: {
+          periodo: { type: 'string', example: '2026-12' },
+          total: { type: 'integer' },
+        },
+      },
+      IndicadorCategoria: {
+        type: 'object',
+        properties: {
+          categoria_id: { type: 'integer' },
+          categoria: { type: 'string' },
+          total: { type: 'integer' },
+        },
+      },
+      IndicadorPrioridad: {
+        type: 'object',
+        properties: {
+          prioridad: { type: 'string', enum: PRIORIDADES },
+          total: { type: 'integer' },
+        },
+      },
+      IndicadorTasaResolucion: {
+        type: 'object',
+        properties: {
+          total: { type: 'integer' },
+          resueltos: { type: 'integer' },
+          tasa_porcentaje: { type: 'number' },
+        },
+      },
+      IndicadorTiempoPromedio: {
+        type: 'object',
+        properties: {
+          total_resueltos: { type: 'integer' },
+          horas_promedio: { type: 'number', nullable: true },
+        },
+      },
       ConsultaIa: {
         type: 'object',
         properties: {
@@ -221,6 +258,64 @@ const openapi = {
         summary: 'Listar usuarios (id, nombre y área)',
         responses: {
           200: exito('Usuarios ordenados por nombre.', { type: 'array', items: ref('Usuario') }),
+          ...respuestasLectura,
+        },
+      },
+    },
+    '/indicadores/{nombre}': {
+      get: {
+        summary: 'Consultar un indicador analítico',
+        parameters: [
+          {
+            in: 'path',
+            name: 'nombre',
+            required: true,
+            schema: {
+              type: 'string',
+              enum: [
+                'total-por-periodo',
+                'por-categoria',
+                'tendencia',
+                'tasa-resolucion',
+                'tiempo-promedio',
+                'categoria-mas-recurrente',
+                'por-prioridad',
+              ],
+            },
+          },
+          { in: 'query', name: 'desde', schema: { type: 'string', format: 'date' } },
+          { in: 'query', name: 'hasta', schema: { type: 'string', format: 'date' } },
+          { in: 'query', name: 'categoria_id', schema: { type: 'integer', minimum: 1 } },
+          { in: 'query', name: 'prioridad', schema: { type: 'string', enum: PRIORIDADES } },
+        ],
+        responses: {
+          200: {
+            description: 'Métrica calculada con datos de incidentes.',
+            content: json({
+              type: 'object',
+              properties: {
+                data: {
+                  oneOf: [
+                    {
+                      type: 'array',
+                      items: {
+                        oneOf: [
+                          ref('IndicadorPorPeriodo'),
+                          ref('IndicadorCategoria'),
+                          ref('IndicadorPrioridad'),
+                        ],
+                      },
+                    },
+                    ref('IndicadorTasaResolucion'),
+                    ref('IndicadorTiempoPromedio'),
+                    ref('IndicadorCategoria'),
+                  ],
+                },
+              },
+            }),
+          },
+          400: error('Filtros inválidos.'),
+          404: error('Indicador no encontrado.'),
           ...respuestasLectura,
         },
       },
