@@ -115,6 +115,18 @@ const openapi = {
           verificado: { type: 'boolean' },
         },
       },
+      Categoria: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' },
+          nombre: { type: 'string' },
+          descripcion: { type: 'string', nullable: true },
+        },
+      },
+      Usuario: {
+        type: 'object',
+        properties: { id: { type: 'integer' }, nombre: { type: 'string' }, area: { type: 'string' } },
+      },
       ConsultaIa: {
         type: 'object',
         properties: {
@@ -192,6 +204,24 @@ const openapi = {
               },
             }),
           },
+        },
+      },
+    },
+    '/categorias': {
+      get: {
+        summary: 'Listar categorías de incidentes',
+        responses: {
+          200: exito('Categorías ordenadas por nombre.', { type: 'array', items: ref('Categoria') }),
+          ...respuestasLectura,
+        },
+      },
+    },
+    '/usuarios': {
+      get: {
+        summary: 'Listar usuarios (id, nombre y área)',
+        responses: {
+          200: exito('Usuarios ordenados por nombre.', { type: 'array', items: ref('Usuario') }),
+          ...respuestasLectura,
         },
       },
     },

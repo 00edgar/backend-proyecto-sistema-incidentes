@@ -98,6 +98,8 @@ Las lecturas (`GET`) son públicas. Las operaciones de escritura (`POST`, `PUT`,
 | Método  | Ruta                                              | Clave | Función                                             |
 | ------- | ------------------------------------------------- | ----- | --------------------------------------------------- |
 | `GET`   | `/api/v1/health`                                  | No    | Estado de la API y de la base de datos              |
+| `GET`   | `/api/v1/categorias`                              | No    | Listar categorías (`id`, `nombre`, `descripcion`)   |
+| `GET`   | `/api/v1/usuarios`                                | No    | Listar usuarios (`id`, `nombre`, `area`)            |
 | `GET`   | `/api/v1/incidentes`                              | No    | Consultar y filtrar incidentes (paginado)           |
 | `POST`  | `/api/v1/incidentes`                              | Sí    | Registrar incidente                                 |
 | `GET`   | `/api/v1/incidentes/:id`                          | No    | Consultar un incidente                              |
