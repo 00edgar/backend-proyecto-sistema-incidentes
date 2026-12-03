@@ -8,10 +8,7 @@
       "name": "Cada 15 segundos",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [
-        0,
-        300
-      ],
+      "position": [0, 300],
       "parameters": {
         "rule": {
           "interval": [
@@ -28,10 +25,7 @@
       "name": "Tomar consulta pendiente",
       "type": "n8n-nodes-base.mySql",
       "typeVersion": 2.5,
-      "position": [
-        240,
-        300
-      ],
+      "position": [240, 300],
       "credentials": {
         "mySql": {
           "id": "mysqlIncidentes",
@@ -49,26 +43,23 @@
       "name": "Generar embedding de la pregunta",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        480,
-        300
-      ],
+      "position": [480, 300],
       "onError": "continueErrorOutput",
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.PROVEEDOR_MODELO_URL_BASE + '/v1/embeddings' }}",
+        "url": "={{ ($env.PROVEEDOR_MODELO_URL_BASE || 'https://api.openai.com/v1') + '/embeddings' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
-              "value": "={{ 'Bearer ' + ($env.PROVEEDOR_MODELO_API_KEY || 'sin-clave') }}"
+              "value": "={{ 'Bearer ' + ($env.PROVEEDOR_MODELO_API_KEY || '') }}"
             }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ { model: $env.PROVEEDOR_MODELO_NOMBRE_EMBEDDINGS, input: $json.pregunta + '\\n' + $json.titulo_incidente + '\\n' + $json.descripcion_incidente } }}",
+        "jsonBody": "={{ { model: ($env.PROVEEDOR_MODELO_NOMBRE_EMBEDDINGS || 'text-embedding-3-small'), input: $json.pregunta + '\\n' + $json.titulo_incidente + '\\n' + $json.descripcion_incidente } }}",
         "options": {
           "timeout": 60000
         }
@@ -79,10 +70,7 @@
       "name": "Buscar en Qdrant",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        720,
-        200
-      ],
+      "position": [720, 200],
       "onError": "continueErrorOutput",
       "parameters": {
         "method": "POST",
@@ -109,10 +97,7 @@
       "name": "Armar respuesta",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        960,
-        100
-      ],
+      "position": [960, 100],
       "parameters": {
         "jsCode": "// MySQL de n8n separa los parametros por comas; se envia el texto en base64 para que no se corte.\nconst aBase64 = (texto) => (typeof Buffer !== 'undefined' ? Buffer.from(texto, 'utf8').toString('base64') : btoa(unescape(encodeURIComponent(texto))));\nconst consulta = $('Tomar consulta pendiente').first().json;\nconst puntos = $input.first().json.result ?? [];\n\nconst fuentes = puntos\n  .map((punto) => ({\n    articulo_id: Number(punto.payload?.idArticulo ?? punto.id),\n    titulo: punto.payload?.titulo ?? 'Articulo ' + punto.id,\n    solucion: punto.payload?.solucion ?? '',\n    similitud: Number(punto.score.toFixed(4)),\n  }))\n  .sort((a, b) => b.similitud - a.similitud);\n\nif (fuentes.length === 0) {\n  return [{ json: {\n    consulta_id: consulta.consulta_id,\n    estado: 'SIN_RESULTADOS',\n    respuesta: 'No hay informacion suficiente en la base de conocimiento para responder esta consulta. Registra un articulo con la solucion cuando el incidente se resuelva.',\n    respuestaBase64: aBase64('No hay informacion suficiente en la base de conocimiento para responder esta consulta. Registra un articulo con la solucion cuando el incidente se resuelva.'),\n    fuentesBase64: aBase64('[]'),\n  } }];\n}\n\nconst principal = fuentes[0];\nconst porcentaje = (valor) => Math.round(valor * 100) + '%';\nconst relacionados = fuentes.slice(1).map((f) => f.titulo + ' (' + porcentaje(f.similitud) + ')');\nlet respuesta = 'Solucion sugerida segun el articulo \"' + principal.titulo + '\" (similitud ' + porcentaje(principal.similitud) + '): ' + principal.solucion;\nif (relacionados.length > 0) {\n  respuesta += '\\n\\nArticulos relacionados: ' + relacionados.join('; ') + '.';\n}\n\nreturn [{ json: {\n  consulta_id: consulta.consulta_id,\n  estado: 'RESPONDIDA',\n  respuesta,\n  respuestaBase64: aBase64(respuesta),\n  fuentesBase64: aBase64(JSON.stringify(fuentes.map((f) => ({ articulo_id: f.articulo_id, similitud: f.similitud })))),\n} }];"
       }
@@ -122,10 +107,7 @@
       "name": "Guardar respuesta",
       "type": "n8n-nodes-base.mySql",
       "typeVersion": 2.5,
-      "position": [
-        1200,
-        100
-      ],
+      "position": [1200, 100],
       "credentials": {
         "mySql": {
           "id": "mysqlIncidentes",
@@ -145,10 +127,7 @@
       "name": "Guardar fuentes",
       "type": "n8n-nodes-base.mySql",
       "typeVersion": 2.5,
-      "position": [
-        1440,
-        100
-      ],
+      "position": [1440, 100],
       "credentials": {
         "mySql": {
           "id": "mysqlIncidentes",
@@ -168,10 +147,7 @@
       "name": "Marcar consulta respondida",
       "type": "n8n-nodes-base.mySql",
       "typeVersion": 2.5,
-      "position": [
-        1680,
-        100
-      ],
+      "position": [1680, 100],
       "credentials": {
         "mySql": {
           "id": "mysqlIncidentes",
@@ -191,10 +167,7 @@
       "name": "Marcar consulta con error",
       "type": "n8n-nodes-base.mySql",
       "typeVersion": 2.5,
-      "position": [
-        960,
-        480
-      ],
+      "position": [960, 480],
       "credentials": {
         "mySql": {
           "id": "mysqlIncidentes",
