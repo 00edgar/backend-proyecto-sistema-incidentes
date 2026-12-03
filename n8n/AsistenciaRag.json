@@ -1,13 +1,315 @@
 {
-  "name": "Flujo 2 - Asistencia RAG",
-  "nodes": [],
-  "connections": {},
+  "id": "asistenciaRag",
+  "name": "Asistencia RAG",
   "active": false,
-  "settings": {},
+  "nodes": [
+    {
+      "id": "rag01",
+      "name": "Cada 15 segundos",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rag02",
+      "name": "Tomar consulta pendiente",
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        240,
+        300
+      ],
+      "credentials": {
+        "mySql": {
+          "id": "mysqlIncidentes",
+          "name": "MySQL incidentes"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT c.id AS consulta_id, c.pregunta, i.titulo AS titulo_incidente, i.descripcion AS descripcion_incidente FROM consulta_ia c JOIN incidente i ON i.id = c.incidente_id WHERE c.estado = 'PENDIENTE' ORDER BY c.id LIMIT 1",
+        "options": {}
+      }
+    },
+    {
+      "id": "rag03",
+      "name": "Generar embedding de la pregunta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PROVEEDOR_MODELO_URL_BASE + '/v1/embeddings' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + ($env.PROVEEDOR_MODELO_API_KEY || 'sin-clave') }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: $env.PROVEEDOR_MODELO_NOMBRE_EMBEDDINGS, input: $json.pregunta + '\\n' + $json.titulo_incidente + '\\n' + $json.descripcion_incidente } }}",
+        "options": {
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "rag04",
+      "name": "Buscar en Qdrant",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        200
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.QDRANT_URL + '/collections/' + ($env.QDRANT_COLECCION || 'articulosConocimiento') + '/points/search' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api-key",
+              "value": "={{ $env.QDRANT_API_KEY || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { vector: $json.data[0].embedding, limit: Number($env.LIMITE_MAXIMO_FUENTES || 5), score_threshold: Number($env.UMBRAL_SIMILITUD || 0.5), with_payload: true } }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "rag05",
+      "name": "Armar respuesta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// MySQL de n8n separa los parametros por comas; se envia el texto en base64 para que no se corte.\nconst aBase64 = (texto) => (typeof Buffer !== 'undefined' ? Buffer.from(texto, 'utf8').toString('base64') : btoa(unescape(encodeURIComponent(texto))));\nconst consulta = $('Tomar consulta pendiente').first().json;\nconst puntos = $input.first().json.result ?? [];\n\nconst fuentes = puntos\n  .map((punto) => ({\n    articulo_id: Number(punto.payload?.idArticulo ?? punto.id),\n    titulo: punto.payload?.titulo ?? 'Articulo ' + punto.id,\n    solucion: punto.payload?.solucion ?? '',\n    similitud: Number(punto.score.toFixed(4)),\n  }))\n  .sort((a, b) => b.similitud - a.similitud);\n\nif (fuentes.length === 0) {\n  return [{ json: {\n    consulta_id: consulta.consulta_id,\n    estado: 'SIN_RESULTADOS',\n    respuesta: 'No hay informacion suficiente en la base de conocimiento para responder esta consulta. Registra un articulo con la solucion cuando el incidente se resuelva.',\n    respuestaBase64: aBase64('No hay informacion suficiente en la base de conocimiento para responder esta consulta. Registra un articulo con la solucion cuando el incidente se resuelva.'),\n    fuentesBase64: aBase64('[]'),\n  } }];\n}\n\nconst principal = fuentes[0];\nconst porcentaje = (valor) => Math.round(valor * 100) + '%';\nconst relacionados = fuentes.slice(1).map((f) => f.titulo + ' (' + porcentaje(f.similitud) + ')');\nlet respuesta = 'Solucion sugerida segun el articulo \"' + principal.titulo + '\" (similitud ' + porcentaje(principal.similitud) + '): ' + principal.solucion;\nif (relacionados.length > 0) {\n  respuesta += '\\n\\nArticulos relacionados: ' + relacionados.join('; ') + '.';\n}\n\nreturn [{ json: {\n  consulta_id: consulta.consulta_id,\n  estado: 'RESPONDIDA',\n  respuesta,\n  respuestaBase64: aBase64(respuesta),\n  fuentesBase64: aBase64(JSON.stringify(fuentes.map((f) => ({ articulo_id: f.articulo_id, similitud: f.similitud })))),\n} }];"
+      }
+    },
+    {
+      "id": "rag06",
+      "name": "Guardar respuesta",
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        1200,
+        100
+      ],
+      "credentials": {
+        "mySql": {
+          "id": "mysqlIncidentes",
+          "name": "MySQL incidentes"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO respuesta_ia (consulta_id, respuesta) SELECT c.id, CONVERT(FROM_BASE64($1) USING utf8mb4) FROM consulta_ia c WHERE c.id = $2 AND c.estado = 'PENDIENTE' AND NOT EXISTS (SELECT 1 FROM respuesta_ia r WHERE r.consulta_id = c.id)",
+        "options": {
+          "queryReplacement": "={{ [$json.respuestaBase64, $json.consulta_id] }}"
+        }
+      }
+    },
+    {
+      "id": "rag07",
+      "name": "Guardar fuentes",
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        1440,
+        100
+      ],
+      "credentials": {
+        "mySql": {
+          "id": "mysqlIncidentes",
+          "name": "MySQL incidentes"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT IGNORE INTO fuente_respuesta (respuesta_id, articulo_id, similitud) SELECT r.id, f.articulo_id, f.similitud FROM respuesta_ia r JOIN JSON_TABLE(CONVERT(FROM_BASE64($1) USING utf8mb4), '$[*]' COLUMNS (articulo_id BIGINT PATH '$.articulo_id', similitud DECIMAL(5,4) PATH '$.similitud')) f WHERE r.id = (SELECT MAX(id) FROM respuesta_ia WHERE consulta_id = $2) AND EXISTS (SELECT 1 FROM articulo_conocimiento a WHERE a.id = f.articulo_id)",
+        "options": {
+          "queryReplacement": "={{ [$('Armar respuesta').first().json.fuentesBase64, $('Armar respuesta').first().json.consulta_id] }}"
+        }
+      }
+    },
+    {
+      "id": "rag08",
+      "name": "Marcar consulta respondida",
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        1680,
+        100
+      ],
+      "credentials": {
+        "mySql": {
+          "id": "mysqlIncidentes",
+          "name": "MySQL incidentes"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE consulta_ia SET estado = $1 WHERE id = $2 AND estado = 'PENDIENTE'",
+        "options": {
+          "queryReplacement": "={{ [$('Armar respuesta').first().json.estado, $('Armar respuesta').first().json.consulta_id] }}"
+        }
+      }
+    },
+    {
+      "id": "rag09",
+      "name": "Marcar consulta con error",
+      "type": "n8n-nodes-base.mySql",
+      "typeVersion": 2.5,
+      "position": [
+        960,
+        480
+      ],
+      "credentials": {
+        "mySql": {
+          "id": "mysqlIncidentes",
+          "name": "MySQL incidentes"
+        }
+      },
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE consulta_ia SET estado = 'ERROR' WHERE id = $1 AND estado = 'PENDIENTE'",
+        "options": {
+          "queryReplacement": "={{ [$('Tomar consulta pendiente').first().json.consulta_id] }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cada 15 segundos": {
+      "main": [
+        [
+          {
+            "node": "Tomar consulta pendiente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tomar consulta pendiente": {
+      "main": [
+        [
+          {
+            "node": "Generar embedding de la pregunta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generar embedding de la pregunta": {
+      "main": [
+        [
+          {
+            "node": "Buscar en Qdrant",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar consulta con error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar en Qdrant": {
+      "main": [
+        [
+          {
+            "node": "Armar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar consulta con error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar respuesta": {
+      "main": [
+        [
+          {
+            "node": "Guardar respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar respuesta": {
+      "main": [
+        [
+          {
+            "node": "Guardar fuentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar fuentes": {
+      "main": [
+        [
+          {
+            "node": "Marcar consulta respondida",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
   "meta": {
     "responsable": "Dev3",
-    "historiaClickUp": "2.8.1 a 2.8.4",
     "rf": "RF04, RF05",
-    "pendiente": "Construir en n8n: Webhook -> embedding de la descripcion -> busqueda en Qdrant -> filtro por umbral -> contexto -> generacion fundamentada -> respuesta con fuentes y similitudes. Ramas: sin fuentes y error. Exportar aqui el JSON."
+    "descripcion": "Cada 15 segundos toma una consulta PENDIENTE, busca los articulos mas parecidos en Qdrant, arma una respuesta con la solucion del mejor articulo y guarda respuesta, fuentes y estado en MySQL."
   }
 }
