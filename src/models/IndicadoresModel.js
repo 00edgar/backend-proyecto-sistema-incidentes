@@ -61,7 +61,7 @@ export default class IndicadoresModel {
     const [filas] = await pool.execute(
       `SELECT DATE_FORMAT(i.fecha_creacion, '%Y-%m-%d') AS periodo, COUNT(*) AS total
        FROM incidente i ${where}
-       GROUP BY DATE(i.fecha_creacion)
+       GROUP BY DATE_FORMAT(i.fecha_creacion, '%Y-%m-%d')
        ORDER BY periodo`,
       valores,
     );

@@ -57,7 +57,7 @@ test('GET sirve tendencia, tiempo promedio, categoría más recurrente y priorid
   const casos = [
     {
       nombre: 'tendencia',
-      sql: /GROUP BY DATE\(i\.fecha_creacion\)/,
+      sql: /GROUP BY DATE_FORMAT\(i\.fecha_creacion, '%Y-%m-%d'\)/,
       filas: [{ periodo: '2026-11-30', total: '2' }],
       esperado: [{ periodo: '2026-11-30', total: 2 }],
     },
@@ -94,4 +94,17 @@ test('rechaza indicadores desconocidos y filtros no soportados', async () => {
   const { status, cuerpo } = await pedir('GET', '/api/v1/indicadores/tendencia?page=2');
   assert.equal(status, 400);
   assert.match(cuerpo.detalles[0], /Filtros no permitidos/);
+});
+
+test('los indicadores por periodo agrupan por la misma expresión que seleccionan (ONLY_FULL_GROUP_BY)', async () => {
+  const consultas = simularBaseDatos([[/FROM incidente i/, []]]);
+  for (const nombre of ['total-por-periodo', 'tendencia']) {
+    const { status } = await pedir('GET', `/api/v1/indicadores/${nombre}`);
+    assert.equal(status, 200);
+  }
+  for (const { sql } of consultas) {
+    const seleccion = /SELECT (DATE_FORMAT\([^)]*\)) AS periodo/.exec(sql)?.[1];
+    assert.ok(seleccion, `sin periodo en: ${sql}`);
+    assert.ok(sql.includes(`GROUP BY ${seleccion}`), `agrupa distinto de lo que selecciona: ${sql}`);
+  }
 });
