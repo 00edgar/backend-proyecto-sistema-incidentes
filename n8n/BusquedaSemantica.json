@@ -12,10 +12,7 @@
       "name": "Webhook busqueda",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [
-        0,
-        300
-      ],
+      "position": [0, 300],
       "webhookId": "6f1c9d7e-3b0a-4c55-9a52-7c2d8e4b1a10"
     },
     {
@@ -25,10 +22,7 @@
       "name": "Validar solicitud",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        240,
-        300
-      ]
+      "position": [240, 300]
     },
     {
       "parameters": {
@@ -58,27 +52,24 @@
       "name": "Solicitud valida",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [
-        480,
-        300
-      ]
+      "position": [480, 300]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.PROVEEDOR_MODELO_URL_BASE + '/v1/embeddings' }}",
+        "url": "={{ ($env.PROVEEDOR_MODELO_URL_BASE || 'https://api.openai.com/v1') + '/embeddings' }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "Authorization",
-              "value": "={{ 'Bearer ' + ($env.PROVEEDOR_MODELO_API_KEY || 'sin-clave') }}"
+              "value": "={{ 'Bearer ' + ($env.PROVEEDOR_MODELO_API_KEY || '') }}"
             }
           ]
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ { model: $env.PROVEEDOR_MODELO_NOMBRE_EMBEDDINGS, input: $('Validar solicitud').first().json.descripcion } }}",
+        "jsonBody": "={{ { model: ($env.PROVEEDOR_MODELO_NOMBRE_EMBEDDINGS || 'text-embedding-3-small'), input: $('Validar solicitud').first().json.descripcion } }}",
         "options": {
           "timeout": 30000
         }
@@ -86,10 +77,7 @@
       "name": "Generar embedding de la consulta",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        720,
-        200
-      ],
+      "position": [720, 200],
       "onError": "continueErrorOutput"
     },
     {
@@ -101,15 +89,21 @@
         "jsonBody": "={{ { vector: $json.data[0].embedding, limit: $('Validar solicitud').first().json.limite, score_threshold: $('Validar solicitud').first().json.umbral, with_payload: true } }}",
         "options": {
           "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "api-key",
+              "value": "={{ $env.QDRANT_API_KEY || '' }}"
+            }
+          ]
         }
       },
       "name": "Buscar en Qdrant",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        960,
-        100
-      ],
+      "position": [960, 100],
       "onError": "continueErrorOutput"
     },
     {
@@ -119,22 +113,16 @@
       "name": "Armar respuesta",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        1200,
-        0
-      ]
+      "position": [1200, 0]
     },
     {
       "parameters": {
-        "jsCode": "return [{\n  json: {\n    codigoHttp: 502,\n    respuesta: { estado: 'Error', mensaje: 'El servicio de embeddings no esta disponible' },\n  },\n}];"
+        "jsCode": "return [{\n  json: {\n    codigoHttp: 502,\n    respuesta: { estado: 'Error', mensaje: 'El servicio de embeddings no respondio. Revisar PROVEEDOR_MODELO_API_KEY, PROVEEDOR_MODELO_URL_BASE y la conexion a internet' },\n  },\n}];"
       },
       "name": "Error de embeddings",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        960,
-        340
-      ]
+      "position": [960, 340]
     },
     {
       "parameters": {
@@ -143,10 +131,7 @@
       "name": "Error de Qdrant",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [
-        1200,
-        200
-      ]
+      "position": [1200, 200]
     },
     {
       "parameters": {
@@ -159,10 +144,7 @@
       "name": "Responder",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [
-        1440,
-        300
-      ]
+      "position": [1440, 300]
     }
   ],
   "connections": {
